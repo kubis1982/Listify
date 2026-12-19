@@ -484,3 +484,221 @@ describe.skipIf(!emulatorAvailable)('firestore.rules — shoppingLists (sharing)
     });
   });
 });
+
+describe.skipIf(!emulatorAvailable)('firestore.rules — linked people', () => {
+  let owner: EmulatorUser;
+  let linked: EmulatorUser;
+  let stranger: EmulatorUser;
+
+  beforeAll(async () => {
+    owner = await createEmulatorUser('Owner');
+    linked = await createEmulatorUser('Linked Person');
+    stranger = await createEmulatorUser('Stranger');
+    // The display name reaches the token's `name` claim only after a refresh.
+    await Promise.all([owner, linked, stranger].map((u) => u.user.getIdToken(true)));
+  });
+
+  afterAll(async () => {
+    await disposeEmulatorUser(owner);
+    await disposeEmulatorUser(linked);
+    await disposeEmulatorUser(stranger);
+  });
+
+  function accountRef(user: EmulatorUser, key: string, uid = user.uid) {
+    return doc(user.firestore, 'userDirectory', key, 'accounts', uid);
+  }
+
+  function linksRef(user: EmulatorUser, ownerUid = user.uid) {
+    return doc(user.firestore, 'userLinks', ownerUid);
+  }
+
+  function listRef(user: EmulatorUser, listId: string) {
+    return doc(user.firestore, 'shoppingLists', listId);
+  }
+
+  async function linkPerson(permission: 'edit' | 'read' = 'edit'): Promise<void> {
+    await setDoc(linksRef(owner), { links: { [linked.uid]: { name: 'Linked Person', permission } } });
+  }
+
+  function autoSharedListDoc(readOnly = false) {
+    return shoppingListDoc(owner, {
+      memberIds: [owner.uid, linked.uid],
+      memberNames: { [owner.uid]: 'Owner', [linked.uid]: 'Linked Person' },
+      autoSharedIds: [linked.uid],
+      readOnlyIds: readOnly ? [linked.uid] : [],
+    });
+  }
+
+  async function createAutoSharedList(readOnly = false): Promise<string> {
+    await linkPerson(readOnly ? 'read' : 'edit');
+    const data = autoSharedListDoc(readOnly);
+    await setDoc(listRef(owner, data.id), data);
+    return data.id;
+  }
+
+  describe('userDirectory', () => {
+    it('lets a user register under their own e-mail and name, and others find them by that key', async () => {
+      const emailKey = `email:${linked.user.email!.toLowerCase()}`;
+      const nameKey = 'name:linked person';
+
+      expect(await errorCode(setDoc(accountRef(linked, emailKey), { displayName: 'Linked Person' }))).toBeNull();
+      expect(await errorCode(setDoc(accountRef(linked, nameKey), { displayName: 'Linked Person' }))).toBeNull();
+
+      const found = await getDocs(collection(owner.firestore, 'userDirectory', emailKey, 'accounts'));
+      expect(found.docs.map((d) => d.id)).toEqual([linked.uid]);
+    });
+
+    it("denies registering under someone else's e-mail or a name that isn't yours", async () => {
+      const ownerEmailKey = `email:${owner.user.email!.toLowerCase()}`;
+
+      expect(await errorCode(setDoc(accountRef(stranger, ownerEmailKey), { displayName: 'Stranger' }))).toBe(
+        'permission-denied',
+      );
+      expect(await errorCode(setDoc(accountRef(stranger, 'name:owner'), { displayName: 'Stranger' }))).toBe(
+        'permission-denied',
+      );
+    });
+
+    it('denies writing an entry for another uid', async () => {
+      const key = `email:${stranger.user.email!.toLowerCase()}`;
+
+      expect(await errorCode(setDoc(accountRef(stranger, key, owner.uid), { displayName: 'Owner' }))).toBe(
+        'permission-denied',
+      );
+    });
+  });
+
+  describe('userLinks', () => {
+    it('lets only the owner read and write their links', async () => {
+      await linkPerson();
+
+      expect(await errorCode(getDoc(linksRef(owner)))).toBeNull();
+      expect(await errorCode(getDoc(linksRef(stranger, owner.uid)))).toBe('permission-denied');
+      expect(
+        await errorCode(setDoc(linksRef(stranger, owner.uid), { links: { [stranger.uid]: { name: 'S', permission: 'edit' } } })),
+      ).toBe('permission-denied');
+    });
+
+    it('denies linking yourself', async () => {
+      const write = setDoc(linksRef(owner), { links: { [owner.uid]: { name: 'Me', permission: 'edit' } } });
+
+      expect(await errorCode(write)).toBe('permission-denied');
+    });
+  });
+
+  describe('automatic sharing of new lists', () => {
+    it('lets the owner create a list already shared with a linked person, who can then read it', async () => {
+      const listId = await createAutoSharedList();
+
+      expect(await errorCode(getDoc(listRef(linked, listId)))).toBeNull();
+    });
+
+    it('denies creating a list with a member who is not linked', async () => {
+      await linkPerson();
+      const data = shoppingListDoc(owner, {
+        memberIds: [owner.uid, stranger.uid],
+        memberNames: { [owner.uid]: 'Owner', [stranger.uid]: 'Stranger' },
+        autoSharedIds: [stranger.uid],
+      });
+
+      expect(await errorCode(setDoc(listRef(owner, data.id), data))).toBe('permission-denied');
+    });
+
+    it('denies an extra member that is not marked as automatically shared', async () => {
+      await linkPerson();
+      const data = { ...autoSharedListDoc(), autoSharedIds: [] };
+
+      expect(await errorCode(setDoc(listRef(owner, data.id), data))).toBe('permission-denied');
+    });
+
+    it('does not let the owner add an automatically shared member to an existing list', async () => {
+      await linkPerson();
+      const data = shoppingListDoc(owner);
+      await setDoc(listRef(owner, data.id), data);
+
+      const add = updateDoc(listRef(owner, data.id), {
+        memberIds: arrayUnion(linked.uid),
+        [`memberNames.${linked.uid}`]: 'Linked Person',
+        autoSharedIds: arrayUnion(linked.uid),
+      });
+
+      expect(await errorCode(add)).toBe('permission-denied');
+    });
+  });
+
+  describe('per-list permission', () => {
+    it('lets an editing member change items', async () => {
+      const listId = await createAutoSharedList();
+
+      expect(await errorCode(updateDoc(listRef(linked, listId), { [`items.${MILK.id}`]: MILK }))).toBeNull();
+    });
+
+    it('denies a view-only member changing items or the status', async () => {
+      const listId = await createAutoSharedList(true);
+
+      expect(await errorCode(updateDoc(listRef(linked, listId), { [`items.${MILK.id}`]: MILK }))).toBe(
+        'permission-denied',
+      );
+      expect(await errorCode(updateDoc(listRef(linked, listId), { status: 'completed' }))).toBe('permission-denied');
+    });
+
+    it('denies a view-only member granting themselves edit access', async () => {
+      const listId = await createAutoSharedList(true);
+
+      expect(await errorCode(updateDoc(listRef(linked, listId), { readOnlyIds: [] }))).toBe('permission-denied');
+    });
+
+    it('lets the owner switch one list between view-only and edit', async () => {
+      const listId = await createAutoSharedList();
+
+      expect(await errorCode(updateDoc(listRef(owner, listId), { readOnlyIds: arrayUnion(linked.uid) }))).toBeNull();
+      expect(await errorCode(updateDoc(listRef(linked, listId), { [`items.${MILK.id}`]: MILK }))).toBe(
+        'permission-denied',
+      );
+      expect(await errorCode(updateDoc(listRef(owner, listId), { readOnlyIds: arrayRemove(linked.uid) }))).toBeNull();
+      expect(await errorCode(updateDoc(listRef(linked, listId), { [`items.${MILK.id}`]: MILK }))).toBeNull();
+    });
+
+    it('denies marking the owner or a non-member as view-only', async () => {
+      const listId = await createAutoSharedList();
+
+      expect(await errorCode(updateDoc(listRef(owner, listId), { readOnlyIds: [owner.uid] }))).toBe('permission-denied');
+      expect(await errorCode(updateDoc(listRef(owner, listId), { readOnlyIds: [stranger.uid] }))).toBe(
+        'permission-denied',
+      );
+    });
+
+    it('lets a view-only member leave the list', async () => {
+      const listId = await createAutoSharedList(true);
+
+      const leave = updateDoc(listRef(linked, listId), {
+        memberIds: arrayRemove(linked.uid),
+        [`memberNames.${linked.uid}`]: deleteField(),
+        readOnlyIds: arrayRemove(linked.uid),
+        autoSharedIds: arrayRemove(linked.uid),
+      });
+
+      expect(await errorCode(leave)).toBeNull();
+    });
+  });
+
+  describe('unlinking', () => {
+    it('removes the link and the automatic access in one batch', async () => {
+      const listId = await createAutoSharedList(true);
+      const batch = writeBatch(owner.firestore);
+      batch.update(linksRef(owner), { [`links.${linked.uid}`]: deleteField() });
+      batch.update(listRef(owner, listId), {
+        memberIds: arrayRemove(linked.uid),
+        [`memberNames.${linked.uid}`]: deleteField(),
+        readOnlyIds: arrayRemove(linked.uid),
+        autoSharedIds: arrayRemove(linked.uid),
+      });
+
+      expect(await errorCode(batch.commit())).toBeNull();
+      expect(await errorCode(getDoc(listRef(linked, listId)))).toBe('permission-denied');
+
+      const next = autoSharedListDoc();
+      expect(await errorCode(setDoc(listRef(owner, next.id), next))).toBe('permission-denied');
+    });
+  });
+});

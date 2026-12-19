@@ -23,6 +23,9 @@ export function shoppingListFromFirestore(data: DocumentData, id: string): Shopp
     ownerId: data['ownerId'],
     memberIds: data['memberIds'] ?? [],
     memberNames: data['memberNames'] ?? {},
+    // Lists stored before per-member permissions existed lack both fields.
+    readOnlyIds: data['readOnlyIds'] ?? [],
+    autoSharedIds: data['autoSharedIds'] ?? [],
     items: Object.entries(items)
       .filter(([, item]) => isValidItem(item))
       .map(([itemId, item]) => ({ ...(item as ShoppingListItem), id: itemId })),

@@ -41,10 +41,23 @@ rules_version = '2';
 //   - ownerId: string (required, immutable)
 //   - memberIds: list<string> (required, 1-20 entries, contains ownerId)
 //   - memberNames: map<uid, string> (required, keys == memberIds)
+//   - readOnlyIds: list<string> (optional, ⊆ memberIds without ownerId) —
+//     members who may only view the list
+//   - autoSharedIds: list<string> (optional, ⊆ memberIds without ownerId) —
+//     members added at creation because the owner linked them; only shrinks
 //
 // Subcollections:
 //   - shoppingLists/{listId}/invite/current  { token } — owner only
 //   - shoppingLists/{listId}/joins/{uid}     { token } — proof of invite
+//
+// Collection: userLinks/{ownerUid}   (owner only)
+//   - links: map<uid, { name: string, permission: 'edit' | 'read' }>,
+//     at most 19 entries. New lists may include exactly these people.
+//
+// Collection: userDirectory/{key}/accounts/{uid}   { displayName }
+//   key is 'email:<lowercased e-mail>' or 'name:<lowercased name>' taken from
+//   the writer's own auth token, so nobody can register under someone else's
+//   e-mail or name. Readable by exact key only (the key must be known).
 //
 // users/{userId}/shoppingLists is the pre-sharing location; it is no longer
 // used and is explicitly denied.
@@ -136,8 +149,23 @@ service cloud.firestore {
         memberNames.size() == memberIds.size();
     }
 
+    function readOnlyIdsOf(data) {
+      return data.get('readOnlyIds', []);
+    }
+
+    function autoSharedIdsOf(data) {
+      return data.get('autoSharedIds', []);
+    }
+
+    // A subset of the members that never includes the owner.
+    function isValidMemberSubset(ids, memberIds, ownerId) {
+      return ids is list &&
+        ids.toSet().difference(memberIds.toSet()).size() == 0 &&
+        !(ownerId in ids);
+    }
+
     function isValidShoppingList(data, listId) {
-      return hasOnlyAllowedFields(data, ['id', 'name', 'createdAt', 'status', 'items', 'ownerId', 'memberIds', 'memberNames']) &&
+      return hasOnlyAllowedFields(data, ['id', 'name', 'createdAt', 'status', 'items', 'ownerId', 'memberIds', 'memberNames', 'readOnlyIds', 'autoSharedIds']) &&
         hasRequiredFields(data, ['id', 'name', 'createdAt', 'status', 'items', 'ownerId', 'memberIds', 'memberNames']) &&
         data.id is string && data.id == listId &&
         validStringLength(data.name, 1, 200) &&
@@ -146,7 +174,13 @@ service cloud.firestore {
         isValidItemsMap(data.items) &&
         data.ownerId is string &&
         isValidMemberIds(data.memberIds, data.ownerId) &&
-        isValidMemberNames(data.memberNames, data.memberIds);
+        isValidMemberNames(data.memberNames, data.memberIds) &&
+        isValidMemberSubset(readOnlyIdsOf(data), data.memberIds, data.ownerId) &&
+        isValidMemberSubset(autoSharedIdsOf(data), data.memberIds, data.ownerId);
+    }
+
+    function isValidLinks(links) {
+      return links is map && links.size() <= 19;
     }
 
     // ===============================================================
@@ -181,6 +215,32 @@ service cloud.firestore {
       }
     }
 
+    // Per-entry shape ({ name, permission }) is enforced by the TypeScript
+    // layer, as for items: rules can't iterate a map. A malformed entry
+    // only affects the owner's own new lists.
+    match /userLinks/{ownerUid} {
+      allow read, delete: if isOwner(ownerUid);
+      allow create, update: if isOwner(ownerUid) &&
+        hasOnlyAllowedFields(request.resource.data, ['links']) &&
+        hasRequiredFields(request.resource.data, ['links']) &&
+        isValidLinks(request.resource.data.links) &&
+        !(ownerUid in request.resource.data.links);
+    }
+
+    match /userDirectory/{key}/accounts/{uid} {
+      function ownKeys() {
+        return ['email:' + request.auth.token.get('email', '').lower(),
+                'name:' + request.auth.token.get('name', '').lower()];
+      }
+
+      allow get, list: if isAuthenticated();
+      allow create, update: if isOwner(uid) &&
+        key in ownKeys() && key != 'email:' && key != 'name:' &&
+        hasOnlyAllowedFields(request.resource.data, ['displayName']) &&
+        validStringLength(request.resource.data.displayName, 1, 100);
+      allow delete: if isOwner(uid);
+    }
+
     match /shoppingLists/{listId} {
 
       function isListMember() {
@@ -200,13 +260,29 @@ service cloud.firestore {
       function isOwnerUpdate() {
         return isListOwner() &&
           areImmutableFieldsUnchanged(['id', 'createdAt', 'ownerId']) &&
+          autoSharedIdsOf(request.resource.data).toSet().difference(autoSharedIdsOf(resource.data).toSet()).size() == 0 &&
           request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet()).size() == 0 &&
           memberNamesDiff().addedKeys().size() == 0 &&
           memberNamesDiff().changedKeys().size() == 0;
       }
 
       function isMemberUpdate() {
-        return isListMember() && changedKeys().hasOnly(['items', 'status']);
+        return isListMember() &&
+          !(request.auth.uid in readOnlyIdsOf(resource.data)) &&
+          changedKeys().hasOnly(['items', 'status']);
+      }
+
+      function linksPath() {
+        return /databases/$(database)/documents/userLinks/$(request.auth.uid);
+      }
+
+      // Members other than the owner may only be people the owner linked,
+      // each recorded in autoSharedIds so unlinking can find them later.
+      function hasOnlyLinkedMembers(data) {
+        let others = data.memberIds.toSet().difference([request.auth.uid].toSet());
+        return autoSharedIdsOf(data).toSet() == others &&
+          (others.size() == 0 ||
+           (exists(linksPath()) && others.hasOnly(get(linksPath()).data.links.keys())));
       }
 
       function invitePath() {
@@ -241,16 +317,20 @@ service cloud.firestore {
       function isLeave() {
         return isListMember() &&
           request.auth.uid != resource.data.ownerId &&
-          changedKeys().hasOnly(['memberIds', 'memberNames']) &&
+          changedKeys().hasOnly(['memberIds', 'memberNames', 'readOnlyIds', 'autoSharedIds']) &&
           request.resource.data.memberIds == resource.data.memberIds.removeAll([request.auth.uid]) &&
-          memberNamesDiff().affectedKeys().hasOnly([request.auth.uid]);
+          memberNamesDiff().affectedKeys().hasOnly([request.auth.uid]) &&
+          readOnlyIdsOf(request.resource.data) == readOnlyIdsOf(resource.data).removeAll([request.auth.uid]) &&
+          autoSharedIdsOf(request.resource.data) == autoSharedIdsOf(resource.data).removeAll([request.auth.uid]);
       }
 
       allow read: if isListMember();
       allow create: if isAuthenticated() &&
         isValidShoppingList(request.resource.data, listId) &&
         request.resource.data.ownerId == request.auth.uid &&
-        request.resource.data.memberIds == [request.auth.uid] &&
+        request.resource.data.memberIds[0] == request.auth.uid &&
+        hasOnlyLinkedMembers(request.resource.data) &&
+        readOnlyIdsOf(request.resource.data).toSet().difference(autoSharedIdsOf(request.resource.data).toSet()).size() == 0 &&
         validStringLength(request.resource.data.memberNames[request.auth.uid], 1, 100);
       allow update: if isValidShoppingList(request.resource.data, listId) &&
         (isOwnerUpdate() || isMemberUpdate() || isJoin() || isLeave());

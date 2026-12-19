@@ -1,9 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../../core/auth/auth.service';
 import { createFakeAuthService } from '../../../testing/fake-auth-service';
-import { buildShoppingList, provideFakeShoppingListsStore } from '../../../testing/in-memory-shopping-lists-store';
+import { createFakeLinkedUsersBackend } from '../../../testing/fake-linked-users-backend';
+import { LINKED_USERS_BACKEND } from '../../linked-users/data/linked-users.backend';
+import {
+  buildShoppingList,
+  createInMemoryShoppingListsStore,
+  provideFakeShoppingListsStore,
+} from '../../../testing/in-memory-shopping-lists-store';
 import { Product } from '../../products/data/product.model';
 import { ShoppingListsService } from './shopping-lists.service';
+import { SHOPPING_LISTS_STORE } from './shopping-lists.store';
 
 describe('ShoppingListsService', () => {
   const product: Product = { id: 'p1', name: 'Milk 3.2%', unitSymbol: 'l', categoryName: 'Dairy' };
@@ -11,6 +18,68 @@ describe('ShoppingListsService', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideFakeShoppingListsStore(), { provide: AuthService, useValue: createFakeAuthService() }],
+    });
+  });
+
+  describe('with linked people', () => {
+    beforeEach(() => {
+      TestBed.overrideProvider(LINKED_USERS_BACKEND, {
+        useValue: createFakeLinkedUsersBackend({}, [
+          { uid: 'ania-uid', name: 'Ania', permission: 'edit' },
+          { uid: 'olek-uid', name: 'Olek', permission: 'read' },
+        ]),
+      });
+    });
+
+    it('addList shares the new list with linked people using their default permission', () => {
+      const list = TestBed.inject(ShoppingListsService).addList('Weekend shopping');
+
+      expect(list.memberIds).toEqual(['test-uid', 'ania-uid', 'olek-uid']);
+      expect(list.memberNames).toEqual({ 'test-uid': 'Test User', 'ania-uid': 'Ania', 'olek-uid': 'Olek' });
+      expect(list.autoSharedIds).toEqual(['ania-uid', 'olek-uid']);
+      expect(list.readOnlyIds).toEqual(['olek-uid']);
+    });
+
+    it('importList shares the imported list with linked people too', () => {
+      const list = TestBed.inject(ShoppingListsService).importList({ name: 'Imported', items: [] });
+
+      expect(list.autoSharedIds).toEqual(['ania-uid', 'olek-uid']);
+    });
+  });
+
+  describe('view-only members', () => {
+    const viewOnly = buildShoppingList({
+      ownerId: 'ania-uid',
+      memberIds: ['ania-uid', 'test-uid'],
+      readOnlyIds: ['test-uid'],
+      items: [
+        { id: 'i1', productName: 'Milk', unitLabel: 'l', categoryName: 'Dairy', quantity: 1, purchased: false },
+      ],
+    });
+
+    beforeEach(() => {
+      TestBed.overrideProvider(SHOPPING_LISTS_STORE, {
+        useFactory: () => createInMemoryShoppingListsStore([viewOnly]),
+      });
+    });
+
+    it('canEdit is false for a view-only member and true otherwise', () => {
+      const service = TestBed.inject(ShoppingListsService);
+
+      expect(service.canEdit(viewOnly)).toBe(false);
+      expect(service.canEdit(buildShoppingList())).toBe(true);
+    });
+
+    it('ignores item and status changes from a view-only member', () => {
+      const service = TestBed.inject(ShoppingListsService);
+
+      service.addItem(viewOnly.id, product, 'l', 1);
+      service.setItemPurchased(viewOnly.id, 'i1', true);
+      service.updateItem(viewOnly.id, 'i1', 5);
+      service.removeItem(viewOnly.id, 'i1');
+      service.setStatus(viewOnly.id, 'completed');
+
+      expect(service.lists()[0]).toEqual(viewOnly);
     });
   });
 
