@@ -33,14 +33,14 @@ export const en = {
 
   'nav.about': 'About',
   'about.title': 'About the app',
-  'about.appHeading': 'Application',
   'about.version': 'Version {version}',
   'about.description': 'Listify is a simple app for planning shopping lists, sharing them with others and keeping them in sync.',
   'about.authorHeading': 'Author',
-  'about.authorName': 'Created by kubis1982.',
+  'about.authorName': 'Created by {name}.',
   'about.contactIntro': 'Questions or feedback? Contact:',
   'about.contactLink': 'report on GitHub',
   'about.authorProfile': 'author profile',
+  'about.newTab': '(opens in a new tab)',
   'about.back': 'Back to shopping lists',
 
   'lists.title': 'Shopping lists',

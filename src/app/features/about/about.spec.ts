@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { About } from './about';
-import { APP_VERSION } from './app-version';
+import { APP_VERSION, AUTHOR_NAME, ISSUES_URL } from './app-version';
 
 describe('About', () => {
   beforeEach(() => {
@@ -30,5 +30,34 @@ describe('About', () => {
   it('links back to the shopping lists', () => {
     const back = render().querySelector<HTMLAnchorElement>('a.about__back');
     expect(back?.getAttribute('href')).toBe('/lists');
+  });
+
+  it('labels each section by its visible heading', () => {
+    const sections = Array.from(render().querySelectorAll('section'));
+    expect(sections.length).toBe(2);
+    for (const section of sections) {
+      expect(section.hasAttribute('aria-label')).toBe(false);
+      const heading = section.querySelector('h2')!;
+      expect(heading.id).not.toBe('');
+      expect(section.getAttribute('aria-labelledby')).toBe(heading.id);
+    }
+  });
+
+  it('opens external links in a new tab without opener access', () => {
+    const links = Array.from(
+      render().querySelectorAll<HTMLAnchorElement>('.about a[href^="https"]'),
+    );
+    expect(links.length).toBe(2);
+    for (const link of links) {
+      expect(link.target).toBe('_blank');
+      expect(link.rel).toContain('noopener');
+      expect(link.textContent).toContain('new tab');
+    }
+  });
+
+  it('builds links and author name from shared constants', () => {
+    const root = render();
+    expect(root.querySelector<HTMLAnchorElement>('a.about__contact')?.href).toBe(ISSUES_URL);
+    expect(root.textContent).toContain(AUTHOR_NAME);
   });
 });
