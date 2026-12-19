@@ -96,29 +96,34 @@ interface NewListFormValue {
                         {{ caption }}
                       </span>
                     }
+                    @if (viewOnlyListIds().has(list.id)) {
+                      <span class="pill">{{ t('lists.viewOnly') }}</span>
+                    }
                   </div>
                   <div class="list-card__actions">
-                    <button
-                      type="button"
-                      class="btn-outline-pill"
-                      (click)="toggleStatus(list.id, list.status)"
-                      [attr.aria-label]="t('lists.markCompleteFor', { name: list.name })"
-                    >
-                      <svg
-                        class="icon icon--success"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                    @if (!viewOnlyListIds().has(list.id)) {
+                      <button
+                        type="button"
+                        class="btn-outline-pill"
+                        (click)="toggleStatus(list.id, list.status)"
+                        [attr.aria-label]="t('lists.markCompleteFor', { name: list.name })"
                       >
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                        <polyline points="22 4 12 14.01 9 11.01" />
-                      </svg>
-                      <span class="btn-outline-pill__label">{{ t('lists.markComplete') }}</span>
-                    </button>
+                        <svg
+                          class="icon icon--success"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                          <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                        <span class="btn-outline-pill__label">{{ t('lists.markComplete') }}</span>
+                      </button>
+                    }
                     @if (ownedListIds().has(list.id)) {
                       <button
                         type="button"
@@ -210,29 +215,34 @@ interface NewListFormValue {
                         {{ caption }}
                       </span>
                     }
+                    @if (viewOnlyListIds().has(list.id)) {
+                      <span class="pill">{{ t('lists.viewOnly') }}</span>
+                    }
                   </div>
                   <div class="list-card__actions">
-                    <button
-                      type="button"
-                      class="btn-outline-pill"
-                      (click)="toggleStatus(list.id, list.status)"
-                      [attr.aria-label]="t('lists.restoreFor', { name: list.name })"
-                    >
-                      <svg
-                        class="icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                    @if (!viewOnlyListIds().has(list.id)) {
+                      <button
+                        type="button"
+                        class="btn-outline-pill"
+                        (click)="toggleStatus(list.id, list.status)"
+                        [attr.aria-label]="t('lists.restoreFor', { name: list.name })"
                       >
-                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                        <polyline points="3 3 3 8 8 8" />
-                      </svg>
-                      <span class="btn-outline-pill__label">{{ t('lists.restore') }}</span>
-                    </button>
+                        <svg
+                          class="icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                          <polyline points="3 3 3 8 8 8" />
+                        </svg>
+                        <span class="btn-outline-pill__label">{{ t('lists.restore') }}</span>
+                      </button>
+                    }
                     @if (ownedListIds().has(list.id)) {
                       <button
                         type="button"
@@ -370,6 +380,16 @@ export class ShoppingListsOverview {
         this.shoppingListsService
           .lists()
           .filter((list) => this.shoppingListsService.isOwner(list))
+          .map((list) => list.id),
+      ),
+  );
+
+  protected readonly viewOnlyListIds = computed(
+    () =>
+      new Set(
+        this.shoppingListsService
+          .lists()
+          .filter((list) => !this.shoppingListsService.canEdit(list))
           .map((list) => list.id),
       ),
   );

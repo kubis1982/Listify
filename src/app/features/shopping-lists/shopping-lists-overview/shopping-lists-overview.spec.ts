@@ -279,6 +279,14 @@ describe('ShoppingListsOverview', () => {
               memberNames: { 'test-uid': 'Test User', a: 'A', b: 'B' },
             }),
             buildShoppingList({ id: 'mine', name: 'Private groceries' }),
+            buildShoppingList({
+              id: 'view-only',
+              name: 'Olek groceries',
+              ownerId: 'olek-uid',
+              memberIds: ['olek-uid', 'test-uid'],
+              memberNames: { 'olek-uid': 'Olek', 'test-uid': 'Test User' },
+              readOnlyIds: ['test-uid'],
+            }),
           ]),
         ],
       });
@@ -308,6 +316,15 @@ describe('ShoppingListsOverview', () => {
       expect(theirs.querySelector('button[aria-label="Edit Ania groceries"]')).toBeNull();
       expect(theirs.querySelector('button[aria-label="Delete Ania groceries"]')).toBeNull();
       expect(theirs.querySelector('button[aria-label="Mark Ania groceries complete"]')).not.toBeNull();
+    });
+  
+    it('marks a view-only list and offers no Mark complete on it', () => {
+      const fixture = TestBed.createComponent(ShoppingListsOverview);
+      fixture.detectChanges();
+      const viewOnly = card(fixture.nativeElement as HTMLElement, 'Olek groceries');
+
+      expect(viewOnly.textContent).toContain('View only');
+      expect(viewOnly.querySelector('button[aria-label="Mark Olek groceries complete"]')).toBeNull();
     });
   });
 });

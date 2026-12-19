@@ -25,9 +25,9 @@ describe('MembersPanel', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  function render(canManage: boolean) {
+  function render(canManage: boolean, list = SHARED) {
     const fixture = TestBed.createComponent(MembersPanel);
-    fixture.componentRef.setInput('list', SHARED);
+    fixture.componentRef.setInput('list', list);
     fixture.componentRef.setInput('canManage', canManage);
     fixture.autoDetectChanges();
     return { fixture, root: fixture.nativeElement as HTMLElement };
@@ -97,5 +97,28 @@ describe('MembersPanel', () => {
 
     expect(leave).toHaveBeenCalledWith('list-1');
     expect(left).toHaveBeenCalled();
+  });
+
+  it('lets the owner switch a member to view-only on this list', async () => {
+    const setPermission = vi.spyOn(sharing, 'setPermission');
+    const { root } = render(true);
+
+    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Access for Ania"]')!;
+    expect(select.value).toBe('edit');
+    select.value = 'read';
+    select.dispatchEvent(new Event('change'));
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(setPermission).toHaveBeenCalledWith('list-1', 'ania-uid', 'read');
+  });
+
+  it('shows the current view-only permission to the owner and as a badge to members', () => {
+    const viewOnly = { ...SHARED, readOnlyIds: ['ania-uid'] };
+    const owner = render(true, viewOnly);
+    expect(owner.root.querySelector<HTMLSelectElement>('select[aria-label="Access for Ania"]')!.value).toBe('read');
+
+    const member = render(false, viewOnly);
+    expect(member.root.querySelector('select')).toBeNull();
+    expect(member.root.querySelector('[data-member-uid="ania-uid"]')!.textContent).toContain('View only');
   });
 });
