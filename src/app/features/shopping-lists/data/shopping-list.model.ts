@@ -22,4 +22,10 @@ export interface ShoppingList {
   memberIds: string[];
   /** Display name per member uid, shown in the share dialog and overview. */
   memberNames: Record<string, string>;
+  /** Members who may only view the list (no item, status or name changes). */
+  readOnlyIds: string[];
+  /** Members added automatically because the owner linked them; removed when unlinked. */
+  autoSharedIds: string[];
 }
+
+export type ListPermission = 'edit' | 'read';

@@ -24,4 +24,9 @@ export const routes: Routes = [
     loadChildren: () =>
       import('./features/categories/categories.routes').then((m) => m.CATEGORIES_ROUTES),
   },
+  {
+    path: 'people',
+    loadChildren: () =>
+      import('./features/linked-users/linked-users.routes').then((m) => m.LINKED_USERS_ROUTES),
+  },
 ];

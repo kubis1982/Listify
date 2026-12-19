@@ -33,7 +33,7 @@ describe('App', () => {
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a')).map(
       (a) => a.getAttribute('href'),
     );
-    expect(links).toEqual(['/lists', '/products', '/units', '/categories', '/about']);
+    expect(links).toEqual(['/lists', '/products', '/units', '/categories', '/people', '/about']);
   });
 
   it('collapses the nav behind a closed menu toggle by default', () => {

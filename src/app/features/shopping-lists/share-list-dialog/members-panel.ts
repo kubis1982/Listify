@@ -12,12 +12,13 @@ import {
 import { I18n } from '../../../core/i18n/i18n.service';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
 import { ShoppingListSharingService } from '../data/shopping-list-sharing.service';
-import { ShoppingList } from '../data/shopping-list.model';
+import { ListPermission, ShoppingList } from '../data/shopping-list.model';
 
 interface MemberView {
   readonly uid: string;
   readonly name: string;
   readonly isOwner: boolean;
+  readonly permission: ListPermission;
 }
 
 @Component({
@@ -31,6 +32,17 @@ interface MemberView {
             <span class="members__name">{{ member.name }}</span>
             @if (member.isOwner) {
               <span class="pill">{{ t('share.ownerBadge') }}</span>
+            } @else if (canManage()) {
+              <select
+                class="field-input members__permission"
+                [attr.aria-label]="t('share.permissionFor', { name: member.name })"
+                (change)="onPermissionChange(member.uid, $event)"
+              >
+                <option value="edit" [selected]="member.permission === 'edit'">{{ t('share.permissionEdit') }}</option>
+                <option value="read" [selected]="member.permission === 'read'">{{ t('share.permissionRead') }}</option>
+              </select>
+            } @else if (member.permission === 'read') {
+              <span class="pill">{{ t('share.viewOnlyBadge') }}</span>
             }
             @if (canManage() && !member.isOwner) {
               @if (pendingRemovalUid() === member.uid) {
@@ -112,6 +124,11 @@ interface MemberView {
       overflow-wrap: anywhere;
     }
 
+    .members__permission {
+      width: auto;
+      padding-block: 0.375rem;
+    }
+
     .members__confirm {
       flex-basis: 100%;
     }
@@ -142,7 +159,12 @@ export class MembersPanel {
   protected readonly members = computed<MemberView[]>(() => {
     const list = this.list();
     return list.memberIds
-      .map((uid) => ({ uid, name: list.memberNames[uid] ?? uid, isOwner: uid === list.ownerId }))
+      .map((uid) => ({
+        uid,
+        name: list.memberNames[uid] ?? uid,
+        isOwner: uid === list.ownerId,
+        permission: list.readOnlyIds.includes(uid) ? ('read' as const) : ('edit' as const),
+      }))
       .sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name));
   });
 
@@ -155,6 +177,11 @@ export class MembersPanel {
   protected cancelRemoval(uid: string): void {
     this.pendingRemovalUid.set(null);
     this.focusAfterRender(`[data-member-uid="${uid}"] .icon-btn`);
+  }
+
+  protected onPermissionChange(uid: string, event: Event): void {
+    const permission = (event.target as HTMLSelectElement).value as ListPermission;
+    void this.sharingService.setPermission(this.list().id, uid, permission);
   }
 
   protected onRevokeLinkChange(event: Event): void {

@@ -12,5 +12,6 @@ export function createFakeSharingService(): ShoppingListSharingService {
     join: () => Promise.resolve<JoinResult>('joined'),
     leave: () => Promise.resolve(true),
     removeMember: () => Promise.resolve(true),
+    setPermission: () => Promise.resolve(true),
   } as unknown as ShoppingListSharingService;
 }

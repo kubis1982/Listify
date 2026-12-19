@@ -88,3 +88,23 @@ export function shoppingListDoc(
     ...overrides,
   } as { id: string } & Record<string, unknown>;
 }
+
+/**
+ * Marks the account's e-mail as verified (emulator admin call) and refreshes
+ * its ID token so the `email_verified` and `name` claims reach the rules.
+ */
+export async function verifyEmulatorUserEmail(user: EmulatorUser): Promise<void> {
+  const response = await fetch(
+    `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${EMULATOR_PROJECT_ID}/accounts:update`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
+      body: JSON.stringify({ localId: user.uid, emailVerified: true }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Could not verify ${user.uid}: ${response.status}`);
+  }
+  await user.user.reload();
+  await user.user.getIdToken(true);
+}

@@ -6,7 +6,11 @@ import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { createFakeAuthService } from '../../../testing/fake-auth-service';
 import { createFakeSharingService } from '../../../testing/fake-shopping-list-sharing-service';
-import { provideFakeShoppingListsStore } from '../../../testing/in-memory-shopping-lists-store';
+import {
+  buildShoppingList,
+  createInMemoryShoppingListsStore,
+  provideFakeShoppingListsStore,
+} from '../../../testing/in-memory-shopping-lists-store';
 import { I18n } from '../../../core/i18n/i18n.service';
 import { provideFakeCollection } from '../../../core/testing/in-memory-collection';
 import { CategoriesService, CATEGORIES_COLLECTION } from '../../categories/data/categories.service';
@@ -885,5 +889,43 @@ describe('ShoppingListDetail sharing', () => {
     await TestBed.inject(ApplicationRef).whenStable();
 
     expect(createObjectURLSpy).not.toHaveBeenCalled();
+  });
+
+  describe('view-only access', () => {
+    beforeEach(() => {
+      TestBed.overrideProvider(SHOPPING_LISTS_STORE, {
+        useFactory: () =>
+          createInMemoryShoppingListsStore([
+            buildShoppingList({
+              id: 'view-only',
+              name: 'Olek groceries',
+              ownerId: 'olek-uid',
+              memberIds: ['olek-uid', 'test-uid'],
+              memberNames: { 'olek-uid': 'Olek', 'test-uid': 'Test User' },
+              readOnlyIds: ['test-uid'],
+              items: [
+                { id: 'i1', productName: 'Milk', unitLabel: 'l', categoryName: 'Dairy', quantity: 1, purchased: false },
+              ],
+            }),
+          ]),
+      });
+    });
+
+    it('shows the items but no way to add, edit, remove, tick or complete', () => {
+      const fixture = TestBed.createComponent(ShoppingListDetail);
+      fixture.componentRef.setInput('id', 'view-only');
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.textContent).toContain('Milk');
+      expect(root.textContent).toContain('You can view this list, but not change it.');
+      expect(root.querySelector('.fab')).toBeNull();
+      expect(root.querySelector('button[aria-label="Edit Milk"]')).toBeNull();
+      expect(root.querySelector('button[aria-label="Remove Milk"]')).toBeNull();
+      expect(root.querySelector<HTMLInputElement>('input[aria-label="Milk purchased"]')!.disabled).toBe(true);
+      expect(
+        Array.from(root.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Mark completed'),
+      ).toBe(false);
+    });
   });
 });

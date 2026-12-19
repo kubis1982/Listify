@@ -1,6 +1,6 @@
 import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FIRESTORE } from '../../../core/firebase/firebase.providers';
@@ -135,5 +135,69 @@ describe.skipIf(!emulatorAvailable)('ShoppingListSharingService (Firestore emula
     expect(await ownerSharing.removeMember(listId, member.uid, true)).toBe(true);
     expect(await memberSharing.join(listId, tokenOf(link))).toBe('invalid-link');
     expect(await ownerSharing.getInviteLink(listId)).not.toBe(link);
+  });
+
+  describe('per-list permission', () => {
+    /** A list created by the owner and shared automatically with the linked member. */
+    async function autoSharedList(permission: 'edit' | 'read'): Promise<string> {
+      await setDoc(doc(owner.firestore, 'userLinks', owner.uid), {
+        ownerName: 'Owner',
+        links: { [member.uid]: { name: 'Member', permission } },
+        linkedIds: [member.uid],
+        acceptedIds: [],
+      });
+      await updateDoc(doc(member.firestore, 'userLinks', owner.uid), { acceptedIds: [member.uid] });
+      const data = shoppingListDoc(owner, {
+        memberIds: [owner.uid, member.uid],
+        memberNames: { [owner.uid]: 'Owner', [member.uid]: 'Member' },
+        autoSharedIds: [member.uid],
+        readOnlyIds: permission === 'read' ? [member.uid] : [],
+      });
+      await setDoc(doc(owner.firestore, 'shoppingLists', data.id), data);
+      return data.id;
+    }
+
+    function memberWritesItem(listId: string): Promise<string | null> {
+      return errorCode(
+        updateDoc(doc(member.firestore, 'shoppingLists', listId), {
+          'items.item-a': {
+            id: 'item-a',
+            productName: 'Milk',
+            unitLabel: 'l',
+            categoryName: 'Dairy',
+            quantity: 1,
+            purchased: false,
+          },
+        }),
+      );
+    }
+
+    it('switches a member to view-only and back on one list only', async () => {
+      const listId = await autoSharedList('edit');
+      const otherListId = await autoSharedList('edit');
+      const sharing = sharingAs(owner);
+
+      expect(await sharing.setPermission(listId, member.uid, 'read')).toBe(true);
+      expect(await memberWritesItem(listId)).toBe('permission-denied');
+      expect(await memberWritesItem(otherListId)).toBeNull();
+
+      expect(await sharing.setPermission(listId, member.uid, 'edit')).toBe(true);
+      expect(await memberWritesItem(listId)).toBeNull();
+    });
+
+    it('lets a view-only member leave', async () => {
+      const listId = await autoSharedList('read');
+
+      expect(await sharingAs(member).leave(listId)).toBe(true);
+    });
+
+    it('removes a view-only member together with their permission entries', async () => {
+      const listId = await autoSharedList('read');
+
+      expect(await sharingAs(owner).removeMember(listId, member.uid, false)).toBe(true);
+      const data = (await getDoc(doc(owner.firestore, 'shoppingLists', listId))).data();
+      expect(data?.['readOnlyIds']).toEqual([]);
+      expect(data?.['autoSharedIds']).toEqual([]);
+    });
   });
 });

@@ -18,6 +18,7 @@ import { FabPanel } from '../../../shared/fab-panel/fab-panel';
 import { parseShoppingListExport, ShoppingListImportError } from '../data/shopping-list-export';
 import { ShoppingList, ShoppingListId } from '../data/shopping-list.model';
 import { ShoppingListsService } from '../data/shopping-lists.service';
+import { LinkedUsersService } from '../../linked-users/data/linked-users.service';
 
 interface NewListFormValue {
   name: string;
@@ -30,7 +31,12 @@ interface NewListFormValue {
     <div class="page">
       <div class="page-header">
         <h1>{{ t('lists.title') }}</h1>
-        <button type="button" class="btn-outline-pill" (click)="triggerImport()">
+        <button
+          type="button"
+          class="btn-outline-pill"
+          [disabled]="!shoppingListsService.canCreateLists()"
+          (click)="triggerImport()"
+        >
           <svg
             class="icon"
             viewBox="0 0 24 24"
@@ -55,6 +61,13 @@ interface NewListFormValue {
           (change)="handleImportFileSelected($event)"
         />
       </div>
+
+      @if (hasPendingInvitations()) {
+        <p class="invitations-notice" role="status">
+          {{ t('lists.invitationsNotice') }}
+          <a routerLink="/people">{{ t('lists.invitationsReview') }}</a>
+        </p>
+      }
 
       @if (shoppingListsService.lists().length === 0) {
         <p class="empty-state">{{ t('lists.empty') }}</p>
@@ -96,29 +109,34 @@ interface NewListFormValue {
                         {{ caption }}
                       </span>
                     }
+                    @if (viewOnlyListIds().has(list.id)) {
+                      <span class="pill">{{ t('lists.viewOnly') }}</span>
+                    }
                   </div>
                   <div class="list-card__actions">
-                    <button
-                      type="button"
-                      class="btn-outline-pill"
-                      (click)="toggleStatus(list.id, list.status)"
-                      [attr.aria-label]="t('lists.markCompleteFor', { name: list.name })"
-                    >
-                      <svg
-                        class="icon icon--success"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                    @if (!viewOnlyListIds().has(list.id)) {
+                      <button
+                        type="button"
+                        class="btn-outline-pill"
+                        (click)="toggleStatus(list.id, list.status)"
+                        [attr.aria-label]="t('lists.markCompleteFor', { name: list.name })"
                       >
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                        <polyline points="22 4 12 14.01 9 11.01" />
-                      </svg>
-                      <span class="btn-outline-pill__label">{{ t('lists.markComplete') }}</span>
-                    </button>
+                        <svg
+                          class="icon icon--success"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                          <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                        <span class="btn-outline-pill__label">{{ t('lists.markComplete') }}</span>
+                      </button>
+                    }
                     @if (ownedListIds().has(list.id)) {
                       <button
                         type="button"
@@ -210,29 +228,34 @@ interface NewListFormValue {
                         {{ caption }}
                       </span>
                     }
+                    @if (viewOnlyListIds().has(list.id)) {
+                      <span class="pill">{{ t('lists.viewOnly') }}</span>
+                    }
                   </div>
                   <div class="list-card__actions">
-                    <button
-                      type="button"
-                      class="btn-outline-pill"
-                      (click)="toggleStatus(list.id, list.status)"
-                      [attr.aria-label]="t('lists.restoreFor', { name: list.name })"
-                    >
-                      <svg
-                        class="icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                    @if (!viewOnlyListIds().has(list.id)) {
+                      <button
+                        type="button"
+                        class="btn-outline-pill"
+                        (click)="toggleStatus(list.id, list.status)"
+                        [attr.aria-label]="t('lists.restoreFor', { name: list.name })"
                       >
-                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                        <polyline points="3 3 3 8 8 8" />
-                      </svg>
-                      <span class="btn-outline-pill__label">{{ t('lists.restore') }}</span>
-                    </button>
+                        <svg
+                          class="icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                          <polyline points="3 3 3 8 8 8" />
+                        </svg>
+                        <span class="btn-outline-pill__label">{{ t('lists.restore') }}</span>
+                      </button>
+                    }
                     @if (ownedListIds().has(list.id)) {
                       <button
                         type="button"
@@ -316,7 +339,11 @@ interface NewListFormValue {
           <button type="button" class="btn-outline-pill" (click)="cancelEdit()">
             {{ t('common.cancel') }}
           </button>
-          <button type="submit" class="btn-accent-pill-lg">
+          <button
+            type="submit"
+            class="btn-accent-pill-lg"
+            [disabled]="!editingId() && !shoppingListsService.canCreateLists()"
+          >
             {{ editingId() ? t('common.save') : t('lists.create') }}
           </button>
         </div>
@@ -324,6 +351,13 @@ interface NewListFormValue {
     </app-fab-panel>
   `,
   styles: `
+    .invitations-notice {
+      margin: -2rem 0 2rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.625rem;
+      background-color: var(--color-paper);
+    }
+
     .list-section {
       margin-bottom: 3rem;
 
@@ -345,6 +379,7 @@ interface NewListFormValue {
 })
 export class ShoppingListsOverview {
   protected readonly shoppingListsService = inject(ShoppingListsService);
+  private readonly linkedUsersService = inject(LinkedUsersService);
   private readonly confirmDialogService = inject(ConfirmDialogService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
@@ -370,6 +405,20 @@ export class ShoppingListsOverview {
         this.shoppingListsService
           .lists()
           .filter((list) => this.shoppingListsService.isOwner(list))
+          .map((list) => list.id),
+      ),
+  );
+
+  protected readonly hasPendingInvitations = computed(() =>
+    this.linkedUsersService.invitations().some((invitation) => !invitation.accepted),
+  );
+
+  protected readonly viewOnlyListIds = computed(
+    () =>
+      new Set(
+        this.shoppingListsService
+          .lists()
+          .filter((list) => !this.shoppingListsService.canEdit(list))
           .map((list) => list.id),
       ),
   );
@@ -474,6 +523,9 @@ export class ShoppingListsOverview {
       return;
     }
 
+    if (!this.shoppingListsService.canCreateLists()) {
+      return;
+    }
     const list = this.shoppingListsService.addList(name);
     this.newListForm().reset({ name: '' });
     this.router.navigate(['/lists', list.id]);
@@ -487,7 +539,7 @@ export class ShoppingListsOverview {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) {
+    if (!file || !this.shoppingListsService.canCreateLists()) {
       return;
     }
 

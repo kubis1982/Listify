@@ -85,13 +85,15 @@ const EMPTY_EDIT_ITEM_FORM: EditItemFormValue = { quantity: 1, note: '' };
             </span>
           </div>
           <div class="list-header__actions">
-            <button
-              type="button"
-              class="btn-accent-pill-lg"
-              (click)="toggleStatus(currentList.status)"
-            >
-              {{ currentList.status === 'active' ? t('listDetail.markCompleted') : t('listDetail.markActive') }}
-            </button>
+            @if (canEdit()) {
+              <button
+                type="button"
+                class="btn-accent-pill-lg"
+                (click)="toggleStatus(currentList.status)"
+              >
+                {{ currentList.status === 'active' ? t('listDetail.markCompleted') : t('listDetail.markActive') }}
+              </button>
+            }
             <button
               type="button"
               class="btn-outline-pill"
@@ -170,7 +172,7 @@ const EMPTY_EDIT_ITEM_FORM: EditItemFormValue = { quantity: 1, note: '' };
                       class="sr-checkbox"
                       [id]="'check-' + item.id"
                       [checked]="item.purchased"
-                      [disabled]="currentList.status === 'completed'"
+                      [disabled]="currentList.status === 'completed' || !canEdit()"
                       [attr.aria-label]="t('listDetail.itemPurchased', { name: item.productName })"
                       (change)="togglePurchased(item.id, item.purchased)"
                     />
@@ -206,60 +208,64 @@ const EMPTY_EDIT_ITEM_FORM: EditItemFormValue = { quantity: 1, note: '' };
                       }
                     </div>
                   </div>
-                  <div class="list-card__actions">
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      [disabled]="currentList.status === 'completed'"
-                      (click)="startEditItem(item)"
-                      [attr.aria-label]="t('listDetail.editItemFor', { name: item.productName })"
-                    >
-                      <svg
-                        class="icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                  @if (canEdit()) {
+                    <div class="list-card__actions">
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [disabled]="currentList.status === 'completed'"
+                        (click)="startEditItem(item)"
+                        [attr.aria-label]="t('listDetail.editItemFor', { name: item.productName })"
                       >
-                        <path d="M12 20h9" />
-                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      [disabled]="currentList.status === 'completed'"
-                      (click)="removeItem(item.id)"
-                      [attr.aria-label]="t('listDetail.removeFor', { name: item.productName })"
-                    >
-                      <svg
-                        class="icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                        <svg
+                          class="icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [disabled]="currentList.status === 'completed'"
+                        (click)="removeItem(item.id)"
+                        [attr.aria-label]="t('listDetail.removeFor', { name: item.productName })"
                       >
-                        <path d="M3 6h18" />
-                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                        <line x1="10" y1="11" x2="10" y2="17" />
-                        <line x1="14" y1="11" x2="14" y2="17" />
-                      </svg>
-                    </button>
-                  </div>
+                        <svg
+                          class="icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6h18" />
+                          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                          <line x1="10" y1="11" x2="10" y2="17" />
+                          <line x1="14" y1="11" x2="14" y2="17" />
+                        </svg>
+                      </button>
+                    </div>
+                  }
                 </li>
               }
             </ul>
           }
         }
 
-        @if (currentList.status === 'completed') {
+        @if (!canEdit()) {
+          <p class="empty-state">{{ t('listDetail.viewOnlyNotice') }}</p>
+        } @else if (currentList.status === 'completed') {
           <p class="empty-state">{{ t('listDetail.completedNotice') }}</p>
         } @else {
           <app-fab-panel
@@ -732,6 +738,11 @@ export class ShoppingListDetail {
     [...this.productsService.products()].sort((a, b) => a.name.localeCompare(b.name)),
   );
 
+  /** False for view-only members: the list is shown without any way to change it. */
+  protected readonly canEdit = computed(() => {
+    const list = this.list();
+    return !!list && this.shoppingListsService.canEdit(list);
+  });
   protected readonly totalItemsCount = computed(() => this.list()?.items.length ?? 0);
 
   protected readonly purchasedItemsCount = computed(

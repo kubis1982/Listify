@@ -7,6 +7,8 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { createFakeAuthService } from '../../../testing/fake-auth-service';
 import { buildShoppingList, provideFakeShoppingListsStore } from '../../../testing/in-memory-shopping-lists-store';
 import { I18n } from '../../../core/i18n/i18n.service';
+import { createFakeLinkedUsersBackend } from '../../../testing/fake-linked-users-backend';
+import { LINKED_USERS_BACKEND } from '../../linked-users/data/linked-users.backend';
 import { ShoppingListsService } from '../data/shopping-lists.service';
 import { ShoppingListsOverview } from './shopping-lists-overview';
 
@@ -279,6 +281,14 @@ describe('ShoppingListsOverview', () => {
               memberNames: { 'test-uid': 'Test User', a: 'A', b: 'B' },
             }),
             buildShoppingList({ id: 'mine', name: 'Private groceries' }),
+            buildShoppingList({
+              id: 'view-only',
+              name: 'Olek groceries',
+              ownerId: 'olek-uid',
+              memberIds: ['olek-uid', 'test-uid'],
+              memberNames: { 'olek-uid': 'Olek', 'test-uid': 'Test User' },
+              readOnlyIds: ['test-uid'],
+            }),
           ]),
         ],
       });
@@ -308,6 +318,65 @@ describe('ShoppingListsOverview', () => {
       expect(theirs.querySelector('button[aria-label="Edit Ania groceries"]')).toBeNull();
       expect(theirs.querySelector('button[aria-label="Delete Ania groceries"]')).toBeNull();
       expect(theirs.querySelector('button[aria-label="Mark Ania groceries complete"]')).not.toBeNull();
+    });
+  
+    it('marks a view-only list and offers no Mark complete on it', () => {
+      const fixture = TestBed.createComponent(ShoppingListsOverview);
+      fixture.detectChanges();
+      const viewOnly = card(fixture.nativeElement as HTMLElement, 'Olek groceries');
+
+      expect(viewOnly.textContent).toContain('View only');
+      expect(viewOnly.querySelector('button[aria-label="Mark Olek groceries complete"]')).toBeNull();
+    });
+  });
+
+  describe('while linked people are loading', () => {
+    beforeEach(() => {
+      const backend = createFakeLinkedUsersBackend();
+      backend.setLoaded(false);
+      TestBed.overrideProvider(LINKED_USERS_BACKEND, { useValue: backend });
+    });
+
+    it('disables creating and importing lists, so new lists never miss linked people', () => {
+      const fixture = TestBed.createComponent(ShoppingListsOverview);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      root.querySelector<HTMLButtonElement>('.fab')!.click();
+      fixture.detectChanges();
+      const input = root.querySelector<HTMLInputElement>('input[type="text"]')!;
+      input.value = 'Too early';
+      input.dispatchEvent(new Event('input'));
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      fixture.detectChanges();
+
+      const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button'));
+      expect(buttons.find((b) => b.textContent?.trim() === 'Create list')!.disabled).toBe(true);
+      expect(buttons.find((b) => b.textContent?.trim() === 'Import')!.disabled).toBe(true);
+      expect(TestBed.inject(ShoppingListsService).lists()).toEqual([]);
+    });
+  });
+
+  describe('invitations from other people', () => {
+    function renderWith(accepted: boolean): HTMLElement {
+      const backend = createFakeLinkedUsersBackend();
+      backend.setInvitations([{ ownerUid: 'jan-uid', ownerName: 'Jan', permission: 'edit', accepted }]);
+      TestBed.overrideProvider(LINKED_USERS_BACKEND, { useValue: backend });
+      const fixture = TestBed.createComponent(ShoppingListsOverview);
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('points to pending invitations', () => {
+      const root = renderWith(false);
+
+      expect(root.textContent).toContain('Someone wants to share their new lists with you.');
+      expect(root.querySelector('a[href="/people"]')!.textContent).toContain('Review invitations');
+    });
+
+    it('says nothing once invitations are accepted', () => {
+      const root = renderWith(true);
+
+      expect(root.textContent).not.toContain('Someone wants to share');
     });
   });
 });

@@ -52,4 +52,26 @@ describe('shopping list Firestore mapping', () => {
 
     expect(list.items.map((item) => item.id)).toEqual(['item-a']);
   });
+
+  it('round-trips read-only and automatically shared members', () => {
+    const list = buildShoppingList({
+      memberIds: ['test-uid', 'ania-uid'],
+      memberNames: { 'test-uid': 'Test User', 'ania-uid': 'Ania' },
+      readOnlyIds: ['ania-uid'],
+      autoSharedIds: ['ania-uid'],
+    });
+
+    expect(shoppingListFromFirestore(shoppingListToFirestore(list), list.id)).toEqual(list);
+  });
+
+  it('treats lists stored before permissions existed as fully editable and manually shared', () => {
+    const legacy = shoppingListToFirestore(buildShoppingList());
+    delete legacy['readOnlyIds'];
+    delete legacy['autoSharedIds'];
+
+    const list = shoppingListFromFirestore(legacy, 'list-1');
+
+    expect(list.readOnlyIds).toEqual([]);
+    expect(list.autoSharedIds).toEqual([]);
+  });
 });

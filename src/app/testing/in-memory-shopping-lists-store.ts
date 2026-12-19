@@ -1,9 +1,11 @@
 import { Provider, signal } from '@angular/core';
+import { LINKED_USERS_BACKEND } from '../features/linked-users/data/linked-users.backend';
 import { ShoppingList, ShoppingListId } from '../features/shopping-lists/data/shopping-list.model';
 import {
   SHOPPING_LISTS_STORE,
   ShoppingListsStore,
 } from '../features/shopping-lists/data/shopping-lists.store';
+import { createFakeLinkedUsersBackend } from './fake-linked-users-backend';
 
 export function createInMemoryShoppingListsStore(
   initial: readonly ShoppingList[] = [],
@@ -29,8 +31,12 @@ export function createInMemoryShoppingListsStore(
   };
 }
 
+/** Also provides an empty linked-people backend, since new lists read the owner's links. */
 export function provideFakeShoppingListsStore(initial: readonly ShoppingList[] = []): Provider {
-  return { provide: SHOPPING_LISTS_STORE, useFactory: () => createInMemoryShoppingListsStore(initial) };
+  return [
+    { provide: SHOPPING_LISTS_STORE, useFactory: () => createInMemoryShoppingListsStore(initial) },
+    { provide: LINKED_USERS_BACKEND, useFactory: () => createFakeLinkedUsersBackend() },
+  ];
 }
 
 /** A list owned by the default fake-auth user ('test-uid'). */
@@ -44,6 +50,8 @@ export function buildShoppingList(overrides: Partial<ShoppingList> = {}): Shoppi
     ownerId: 'test-uid',
     memberIds: ['test-uid'],
     memberNames: { 'test-uid': 'Test User' },
+    readOnlyIds: [],
+    autoSharedIds: [],
     ...overrides,
   };
 }

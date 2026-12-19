@@ -16,6 +16,8 @@ describe('toShoppingListExport', () => {
       ownerId: 'u1',
       memberIds: ['u1'],
       memberNames: { u1: 'Owner' },
+      readOnlyIds: [],
+      autoSharedIds: [],
       items: [
         {
           id: 'item-1',
@@ -50,6 +52,8 @@ describe('toShoppingListExport', () => {
       ownerId: 'u1',
       memberIds: ['u1'],
       memberNames: { u1: 'Owner' },
+      readOnlyIds: [],
+      autoSharedIds: [],
       items: [
         { id: 'item-1', productName: 'Milk', unitLabel: 'l', categoryName: 'Dairy', quantity: 2, purchased: false },
       ],
