@@ -122,10 +122,10 @@ export class ShoppingListsService {
     }
   }
 
-  /** New lists are shared right away with everyone the owner linked, at their default permission. */
+  /** New lists are shared right away with everyone who accepted the owner's link, at its default permission. */
   private newList(name: string): Omit<ShoppingList, 'items'> {
     const uid = this.authService.uid() ?? '';
-    const linked = this.linkedUsers().filter((link) => link.uid !== uid);
+    const linked = this.linkedUsers().filter((link) => link.accepted && link.uid !== uid);
     return {
       id: crypto.randomUUID(),
       name,

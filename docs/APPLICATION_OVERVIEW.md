@@ -26,7 +26,7 @@ The owner of a list can share it with other accounts through an invite link, ava
 
 ### Linked people
 
-On the "Linked people" screen you link another Listify account once, by its exact name or e-mail, and choose its default access (edit or view only). Every list you create or import afterwards is shared with all linked people automatically, with that access; lists created earlier are not affected. A name or e-mail with no matching account shows "not found" and creates no link; if several accounts share a name, use the e-mail. Removing a link takes the person off the lists that were shared with them automatically and stops sharing new ones. Accounts become findable after they sign in to Listify once.
+On the "Linked people" screen you link another Listify account once, by its exact name or e-mail, and choose its default access (edit or view only). The person then sees an invitation (on their "Linked people" screen and as a notice above their shopping lists) and accepts or declines it; until then the link is shown as "Waiting for acceptance". Every list you create or import after they accept is shared with them automatically, with that access; lists created earlier are not affected. They can later stop getting your new lists; lists already shared stay until they leave them. A name or e-mail with no matching account shows "not found" and creates no link; if several accounts share a name, use the e-mail. Removing a link takes the person off the lists that were shared with them automatically and stops sharing new ones. Accounts become findable after they sign in to Listify once.
 
 ## Products
 

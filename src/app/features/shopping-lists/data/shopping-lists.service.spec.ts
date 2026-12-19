@@ -25,13 +25,14 @@ describe('ShoppingListsService', () => {
     beforeEach(() => {
       TestBed.overrideProvider(LINKED_USERS_BACKEND, {
         useValue: createFakeLinkedUsersBackend({}, [
-          { uid: 'ania-uid', name: 'Ania', permission: 'edit' },
-          { uid: 'olek-uid', name: 'Olek', permission: 'read' },
+          { uid: 'ania-uid', name: 'Ania', permission: 'edit', accepted: true },
+          { uid: 'olek-uid', name: 'Olek', permission: 'read', accepted: true },
+          { uid: 'ewa-uid', name: 'Ewa', permission: 'edit', accepted: false },
         ]),
       });
     });
 
-    it('addList shares the new list with linked people using their default permission', () => {
+    it('addList shares the new list with linked people who accepted, using their default permission', () => {
       const list = TestBed.inject(ShoppingListsService).addList('Weekend shopping');
 
       expect(list.memberIds).toEqual(['test-uid', 'ania-uid', 'olek-uid']);

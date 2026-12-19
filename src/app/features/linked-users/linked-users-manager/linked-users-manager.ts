@@ -5,6 +5,7 @@ import { TranslationKey } from '../../../core/i18n/translations/en';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
 import { ListPermission } from '../../shopping-lists/data/shopping-list.model';
 import { LinkedUser } from '../data/linked-user.model';
+import { InvitationsPanel } from './invitations-panel';
 import { LinkResult, LinkedUsersService, MAX_LINKED_USERS } from '../data/linked-users.service';
 
 const ERROR_KEYS: Partial<Record<LinkResult, TranslationKey>> = {
@@ -17,13 +18,15 @@ const ERROR_KEYS: Partial<Record<LinkResult, TranslationKey>> = {
 
 @Component({
   selector: 'app-linked-users-manager',
-  imports: [FormField],
+  imports: [FormField, InvitationsPanel],
   template: `
     <div class="page">
       <div class="page-header">
         <h1>{{ t('people.title') }}</h1>
       </div>
       <p class="intro">{{ t('people.intro') }}</p>
+
+      <app-invitations-panel />
 
       <form class="link-form" novalidate (submit)="submit($event)" aria-labelledby="link-person-heading">
         <h2 id="link-person-heading">{{ t('people.addHeading') }}</h2>
@@ -88,6 +91,9 @@ const ERROR_KEYS: Partial<Record<LinkResult, TranslationKey>> = {
               <div class="list-card__body">
                 <span class="list-card__name">{{ person.name }}</span>
                 <span class="pill">{{ permissionLabel(person) }}</span>
+                @if (!person.accepted) {
+                  <span class="pill">{{ t('people.pending') }}</span>
+                }
               </div>
               <div class="list-card__actions">
                 <button

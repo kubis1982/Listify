@@ -141,8 +141,12 @@ describe.skipIf(!emulatorAvailable)('ShoppingListSharingService (Firestore emula
     /** A list created by the owner and shared automatically with the linked member. */
     async function autoSharedList(permission: 'edit' | 'read'): Promise<string> {
       await setDoc(doc(owner.firestore, 'userLinks', owner.uid), {
+        ownerName: 'Owner',
         links: { [member.uid]: { name: 'Member', permission } },
+        linkedIds: [member.uid],
+        acceptedIds: [],
       });
+      await updateDoc(doc(member.firestore, 'userLinks', owner.uid), { acceptedIds: [member.uid] });
       const data = shoppingListDoc(owner, {
         memberIds: [owner.uid, member.uid],
         memberNames: { [owner.uid]: 'Owner', [member.uid]: 'Member' },

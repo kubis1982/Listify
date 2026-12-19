@@ -50,12 +50,13 @@ rules_version = '2';
 //   - shoppingLists/{listId}/invite/current  { token } — owner only
 //   - shoppingLists/{listId}/joins/{uid}     { token } — proof of invite
 //
-// Collection: userLinks/{ownerUid}   (owner only)
+// Collection: userLinks/{ownerUid}   (owner + linked people)
+//   - ownerName: string (shown to linked people in the invitation)
 //   - links: map<uid, { name: string, permission: 'edit' | 'read' }>,
-//     at most 19 entries. New lists may include exactly these people.
-//     The linked account does not consent to this: any signed-in user can
-//     link any account found in the directory and create lists that it
-//     can see. Leaving such a list is always possible (isLeave).
+//     at most 19 entries
+//   - linkedIds: list<uid> == links keys (lets linked people query it)
+//   - acceptedIds: list<uid> ⊆ linkedIds — only the linked person adds
+//     themselves. New lists may include exactly the accepted people.
 //
 // Collection: userDirectory/{key}/accounts/{uid}   { displayName }
 //   key is 'email:<lowercased e-mail>' or 'name:<lowercased name>' taken from
@@ -219,15 +220,75 @@ service cloud.firestore {
     }
 
     // Per-entry shape ({ name, permission }) is enforced by the TypeScript
-    // layer, as for items: rules can't iterate a map. A malformed entry
-    // only affects the owner's own new lists.
+    // layer, as for items: rules can't iterate a map.
+    //
+    // A link needs the linked person's consent: only they can add their uid
+    // to acceptedIds, and new lists may include accepted people only. The
+    // owner may only remove from acceptedIds (unlinking). A linked person
+    // may accept, withdraw acceptance, or remove themselves entirely.
     match /userLinks/{ownerUid} {
-      allow read, delete: if isOwner(ownerUid);
-      allow create, update: if isOwner(ownerUid) &&
-        hasOnlyAllowedFields(request.resource.data, ['links']) &&
-        hasRequiredFields(request.resource.data, ['links']) &&
-        isValidLinks(request.resource.data.links) &&
-        !(ownerUid in request.resource.data.links);
+      function linksOf(data) {
+        return data.get('links', {});
+      }
+
+      function linkedIdsOf(data) {
+        return data.get('linkedIds', []);
+      }
+
+      function acceptedIdsOf(data) {
+        return data.get('acceptedIds', []);
+      }
+
+      function isValidLinksDoc(data) {
+        return hasOnlyAllowedFields(data, ['ownerName', 'links', 'linkedIds', 'acceptedIds']) &&
+          isValidLinks(linksOf(data)) &&
+          linkedIdsOf(data) is list &&
+          linkedIdsOf(data).toSet() == linksOf(data).keys().toSet() &&
+          linkedIdsOf(data).size() == linksOf(data).size() &&
+          acceptedIdsOf(data) is list &&
+          acceptedIdsOf(data).toSet().difference(linkedIdsOf(data).toSet()).size() == 0 &&
+          !(ownerUid in linkedIdsOf(data)) &&
+          (!('ownerName' in data) || validStringLength(data.ownerName, 1, 100));
+      }
+
+      function isLinkedPerson() {
+        return isAuthenticated() && request.auth.uid in linkedIdsOf(resource.data);
+      }
+
+      function changedLinkKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      function isOwnerLinksWrite() {
+        return isOwner(ownerUid) &&
+          (resource == null
+            ? acceptedIdsOf(request.resource.data).size() == 0
+            : acceptedIdsOf(request.resource.data).toSet().difference(acceptedIdsOf(resource.data).toSet()).size() == 0);
+      }
+
+      function isAccept() {
+        return isLinkedPerson() &&
+          changedLinkKeys().hasOnly(['acceptedIds']) &&
+          acceptedIdsOf(request.resource.data).toSet() == acceptedIdsOf(resource.data).toSet().union([request.auth.uid].toSet());
+      }
+
+      // Withdrawing acceptance or declining the link altogether.
+      function isWithdraw() {
+        return isLinkedPerson() &&
+          changedLinkKeys().hasOnly(['links', 'linkedIds', 'acceptedIds']) &&
+          acceptedIdsOf(request.resource.data) == acceptedIdsOf(resource.data).removeAll([request.auth.uid]) &&
+          (linkedIdsOf(request.resource.data) == linkedIdsOf(resource.data) ||
+           linkedIdsOf(request.resource.data) == linkedIdsOf(resource.data).removeAll([request.auth.uid])) &&
+          linksOf(request.resource.data).diff(linksOf(resource.data)).affectedKeys().hasOnly([request.auth.uid]) &&
+          linksOf(request.resource.data).diff(linksOf(resource.data)).addedKeys().size() == 0 &&
+          linksOf(request.resource.data).diff(linksOf(resource.data)).changedKeys().size() == 0;
+      }
+
+      allow get, list: if isOwner(ownerUid) || isLinkedPerson();
+      allow delete: if isOwner(ownerUid);
+      allow create: if isOwnerLinksWrite() && isValidLinksDoc(request.resource.data);
+      allow update: if isValidLinksDoc(request.resource.data) &&
+        (isOwnerLinksWrite() || isAccept() || isWithdraw());
     }
 
     match /userDirectory/{key}/accounts/{uid} {
@@ -285,14 +346,14 @@ service cloud.firestore {
         return /databases/$(database)/documents/userLinks/$(request.auth.uid);
       }
 
-      // Members other than the owner may only be people the owner linked,
-      // each recorded in autoSharedIds so unlinking can find them later.
-      // Linking needs no consent from the linked account (see userLinks).
+      // Members other than the owner may only be linked people who accepted
+      // the link (see userLinks), each recorded in autoSharedIds so
+      // unlinking can find them later.
       function hasOnlyLinkedMembers(data) {
         let others = data.memberIds.toSet().difference([request.auth.uid].toSet());
         return autoSharedIdsOf(data).toSet() == others &&
           (others.size() == 0 ||
-           (exists(linksPath()) && others.hasOnly(get(linksPath()).data.links.keys())));
+           (exists(linksPath()) && others.hasOnly(get(linksPath()).data.get('acceptedIds', []))));
       }
 
       function invitePath() {

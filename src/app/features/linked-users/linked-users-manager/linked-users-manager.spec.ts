@@ -69,6 +69,7 @@ describe('LinkedUsersManager', () => {
     const row = root.querySelector('.list-card')!;
     expect(row.textContent).toContain('Ania');
     expect(row.textContent).toContain('Can edit');
+    expect(row.textContent).toContain('Waiting for acceptance');
     expect(root.querySelector<HTMLInputElement>('#linked-person-query')!.value).toBe('');
   });
 
@@ -77,7 +78,7 @@ describe('LinkedUsersManager', () => {
 
     await submit(root, 'ania@example.com', 'View only');
 
-    expect(backend.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'read' }]);
+    expect(backend.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'read', accepted: false }]);
     expect(root.querySelector('.list-card')!.textContent).toContain('View only');
   });
 
@@ -101,7 +102,7 @@ describe('LinkedUsersManager', () => {
   });
 
   it('removes a link after confirmation', async () => {
-    backend.setLinks([{ uid: 'ania-uid', name: 'Ania', permission: 'edit' }]);
+    backend.setLinks([{ uid: 'ania-uid', name: 'Ania', permission: 'edit', accepted: true }]);
     vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockResolvedValue(true);
     const unlink = vi.spyOn(TestBed.inject(LinkedUsersService), 'unlink');
     const root = await render();
@@ -111,5 +112,43 @@ describe('LinkedUsersManager', () => {
 
     expect(unlink).toHaveBeenCalledWith('ania-uid');
     expect(root.querySelector('.list-card')).toBeNull();
+  });
+
+  describe('invitations from other people', () => {
+    beforeEach(() => {
+      backend.setInvitations([{ ownerUid: 'jan-uid', ownerName: 'Jan', permission: 'read', accepted: false }]);
+    });
+
+    function invitation(root: HTMLElement): HTMLElement {
+      return root.querySelector<HTMLElement>('[data-invitation-owner="jan-uid"]')!;
+    }
+
+    it('shows who invites me and with which access', async () => {
+      const root = await render();
+
+      expect(invitation(root).textContent).toContain('Jan');
+      expect(invitation(root).textContent).toContain('View only');
+    });
+
+    it('accepts an invitation', async () => {
+      const root = await render();
+
+      invitation(root).querySelector<HTMLButtonElement>('button[aria-label="Accept invitation from Jan"]')!.click();
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(backend.invitations()[0].accepted).toBe(true);
+      expect(invitation(root).textContent).toContain('You get new lists from Jan');
+    });
+
+    it('declines an invitation after confirmation', async () => {
+      vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockResolvedValue(true);
+      const root = await render();
+
+      invitation(root).querySelector<HTMLButtonElement>('button[aria-label="Decline invitation from Jan"]')!.click();
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(backend.invitations()).toEqual([]);
+      expect(invitation(root)).toBeNull();
+    });
   });
 });

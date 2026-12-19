@@ -18,6 +18,7 @@ import { FabPanel } from '../../../shared/fab-panel/fab-panel';
 import { parseShoppingListExport, ShoppingListImportError } from '../data/shopping-list-export';
 import { ShoppingList, ShoppingListId } from '../data/shopping-list.model';
 import { ShoppingListsService } from '../data/shopping-lists.service';
+import { LinkedUsersService } from '../../linked-users/data/linked-users.service';
 
 interface NewListFormValue {
   name: string;
@@ -60,6 +61,13 @@ interface NewListFormValue {
           (change)="handleImportFileSelected($event)"
         />
       </div>
+
+      @if (hasPendingInvitations()) {
+        <p class="invitations-notice" role="status">
+          {{ t('lists.invitationsNotice') }}
+          <a routerLink="/people">{{ t('lists.invitationsReview') }}</a>
+        </p>
+      }
 
       @if (shoppingListsService.lists().length === 0) {
         <p class="empty-state">{{ t('lists.empty') }}</p>
@@ -343,6 +351,13 @@ interface NewListFormValue {
     </app-fab-panel>
   `,
   styles: `
+    .invitations-notice {
+      margin: -2rem 0 2rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.625rem;
+      background-color: var(--color-paper);
+    }
+
     .list-section {
       margin-bottom: 3rem;
 
@@ -364,6 +379,7 @@ interface NewListFormValue {
 })
 export class ShoppingListsOverview {
   protected readonly shoppingListsService = inject(ShoppingListsService);
+  private readonly linkedUsersService = inject(LinkedUsersService);
   private readonly confirmDialogService = inject(ConfirmDialogService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
@@ -391,6 +407,10 @@ export class ShoppingListsOverview {
           .filter((list) => this.shoppingListsService.isOwner(list))
           .map((list) => list.id),
       ),
+  );
+
+  protected readonly hasPendingInvitations = computed(() =>
+    this.linkedUsersService.invitations().some((invitation) => !invitation.accepted),
   );
 
   protected readonly viewOnlyListIds = computed(

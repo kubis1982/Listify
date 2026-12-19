@@ -33,6 +33,7 @@ export class LinkedUsersService {
   private readonly errorReporter = inject(FirestoreErrorReporter);
 
   readonly links = this.backend.links;
+  readonly invitations = this.backend.invitations;
 
   /** Finds the account by exact name or e-mail (case-insensitive) and links it. */
   async link(nameOrEmail: string, permission: ListPermission): Promise<LinkOutcome> {
@@ -71,12 +72,37 @@ export class LinkedUsersService {
         uid: account.uid,
         name: account.displayName.slice(0, 100) || account.uid,
         permission,
+        accepted: false,
       };
-      await this.backend.addLink(ownerUid, person);
+      await this.backend.addLink(ownerUid, this.authService.displayName(), person);
       return person;
     } catch (error) {
       this.errorReporter.report(error);
       return 'failed';
+    }
+  }
+
+  /** Starts receiving the owner's new lists. */
+  acceptInvitation(ownerUid: string): Promise<boolean> {
+    return this.answerInvitation(ownerUid, (uid) => this.backend.acceptInvitation(ownerUid, uid));
+  }
+
+  /** Stops receiving the owner's new lists (pending or accepted); lists already shared stay. */
+  declineInvitation(ownerUid: string): Promise<boolean> {
+    return this.answerInvitation(ownerUid, (uid) => this.backend.declineInvitation(ownerUid, uid));
+  }
+
+  private async answerInvitation(ownerUid: string, write: (uid: string) => Promise<void>): Promise<boolean> {
+    const uid = this.authService.uid();
+    if (!uid || uid === ownerUid) {
+      return false;
+    }
+    try {
+      await write(uid);
+      return true;
+    } catch (error) {
+      this.errorReporter.report(error);
+      return false;
     }
   }
 

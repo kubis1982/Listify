@@ -355,4 +355,28 @@ describe('ShoppingListsOverview', () => {
       expect(TestBed.inject(ShoppingListsService).lists()).toEqual([]);
     });
   });
+
+  describe('invitations from other people', () => {
+    function renderWith(accepted: boolean): HTMLElement {
+      const backend = createFakeLinkedUsersBackend();
+      backend.setInvitations([{ ownerUid: 'jan-uid', ownerName: 'Jan', permission: 'edit', accepted }]);
+      TestBed.overrideProvider(LINKED_USERS_BACKEND, { useValue: backend });
+      const fixture = TestBed.createComponent(ShoppingListsOverview);
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('points to pending invitations', () => {
+      const root = renderWith(false);
+
+      expect(root.textContent).toContain('Someone wants to share their new lists with you.');
+      expect(root.querySelector('a[href="/people"]')!.textContent).toContain('Review invitations');
+    });
+
+    it('says nothing once invitations are accepted', () => {
+      const root = renderWith(true);
+
+      expect(root.textContent).not.toContain('Someone wants to share');
+    });
+  });
 });

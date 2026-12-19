@@ -6,6 +6,16 @@ export interface LinkedUser {
   readonly name: string;
   /** Default permission on lists shared automatically; changeable per list afterwards. */
   readonly permission: ListPermission;
+  /** Only people who accepted the link get new lists. */
+  readonly accepted: boolean;
+}
+
+/** Someone else's link to the signed-in user, waiting for or past acceptance. */
+export interface LinkInvitation {
+  readonly ownerUid: string;
+  readonly ownerName: string;
+  readonly permission: ListPermission;
+  readonly accepted: boolean;
 }
 
 /** An account found in the user directory by exact name or e-mail. */

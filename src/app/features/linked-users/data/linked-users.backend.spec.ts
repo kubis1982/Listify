@@ -88,16 +88,39 @@ describe.skipIf(!emulatorAvailable)('Firestore LinkedUsersBackend (emulator)', (
     expect(await backendAs(anna).findAccounts(directoryKey(searcher.user.email!)!)).toEqual([]);
   });
 
-  it('adds and removes a link', async () => {
-    const backend = backendAs(searcher);
-    expect(backend.loaded()).toBe(false);
+  it('adds a pending link the person can see, accept, and the owner then remove', async () => {
+    const owner = backendAs(searcher);
+    const invited = backendAs(anna);
+    expect(owner.loaded()).toBe(false);
     TestBed.tick();
-    await vi.waitFor(() => expect(backend.loaded()).toBe(true));
+    await vi.waitFor(() => expect(owner.loaded()).toBe(true));
 
-    await backend.addLink(searcher.uid, { uid: anna.uid, name: 'Anna', permission: 'read' });
-    await vi.waitFor(() => expect(backend.links()).toEqual([{ uid: anna.uid, name: 'Anna', permission: 'read' }]));
+    await owner.addLink(searcher.uid, 'Searcher', { uid: anna.uid, name: 'Anna', permission: 'read', accepted: false });
+    await vi.waitFor(() =>
+      expect(owner.links()).toEqual([{ uid: anna.uid, name: 'Anna', permission: 'read', accepted: false }]),
+    );
+    await vi.waitFor(() =>
+      expect(invited.invitations()).toEqual([
+        { ownerUid: searcher.uid, ownerName: 'Searcher', permission: 'read', accepted: false },
+      ]),
+    );
 
-    await backend.removeLink(searcher.uid, anna.uid, []);
-    await vi.waitFor(() => expect(backend.links()).toEqual([]));
+    await invited.acceptInvitation(searcher.uid, anna.uid);
+    await vi.waitFor(() => expect(owner.links()[0]?.accepted).toBe(true));
+
+    await owner.removeLink(searcher.uid, anna.uid, []);
+    await vi.waitFor(() => expect(owner.links()).toEqual([]));
+    await vi.waitFor(() => expect(invited.invitations()).toEqual([]));
+  });
+
+  it('lets the invited person decline, which removes the link', async () => {
+    const owner = backendAs(searcher);
+    const invited = backendAs(anna);
+    TestBed.tick();
+    await owner.addLink(searcher.uid, 'Searcher', { uid: anna.uid, name: 'Anna', permission: 'edit', accepted: false });
+
+    await invited.declineInvitation(searcher.uid, anna.uid);
+
+    await vi.waitFor(() => expect(owner.links()).toEqual([]));
   });
 });

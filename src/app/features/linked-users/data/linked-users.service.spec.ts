@@ -37,10 +37,10 @@ describe('LinkedUsersService', () => {
 
     expect(await service.link('  Ania@Example.com ', 'read')).toEqual({
       status: 'linked',
-      person: { uid: 'ania-uid', name: 'Ania', permission: 'read' },
+      person: { uid: 'ania-uid', name: 'Ania', permission: 'read', accepted: false },
     });
 
-    expect(service.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'read' }]);
+    expect(service.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'read', accepted: false }]);
   });
 
   it('links a person found by display name, ignoring case', async () => {
@@ -48,7 +48,7 @@ describe('LinkedUsersService', () => {
 
     expect((await service.link('ANIA', 'edit')).status).toBe('linked');
 
-    expect(service.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'edit' }]);
+    expect(service.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'edit', accepted: false }]);
   });
 
   it('reports an unknown name or e-mail and creates no link', async () => {
@@ -92,7 +92,7 @@ describe('LinkedUsersService', () => {
   it('stops at the member limit of a list', async () => {
     const service = setup();
     for (let i = 0; i < MAX_LINKED_USERS; i++) {
-      backend.setLinks([...backend.links(), { uid: `u${i}`, name: `U${i}`, permission: 'edit' }]);
+      backend.setLinks([...backend.links(), { uid: `u${i}`, name: `U${i}`, permission: 'edit', accepted: false }]);
     }
 
     expect((await service.link('ania', 'edit')).status).toBe('limit-reached');
@@ -119,12 +119,48 @@ describe('LinkedUsersService', () => {
       autoSharedIds: ['test-uid'],
     });
     const service = setup([auto, manual, theirs]);
-    backend.setLinks([{ uid: 'ania-uid', name: 'Ania', permission: 'edit' }]);
+    backend.setLinks([{ uid: 'ania-uid', name: 'Ania', permission: 'edit', accepted: true }]);
     const removeLink = vi.spyOn(backend, 'removeLink');
 
     expect(await service.unlink('ania-uid')).toBe(true);
 
     expect(removeLink).toHaveBeenCalledWith('test-uid', 'ania-uid', ['auto']);
     expect(service.links()).toEqual([]);
+  });
+
+  it('sends my name with a new link so the person knows who invites them', async () => {
+    const service = setup();
+    const addLink = vi.spyOn(backend, 'addLink');
+
+    await service.link('ania', 'edit');
+
+    expect(addLink).toHaveBeenCalledWith('test-uid', 'Test User', {
+      uid: 'ania-uid',
+      name: 'Ania',
+      permission: 'edit',
+      accepted: false,
+    });
+  });
+
+  it('accepts and declines invitations from other people', async () => {
+    const service = setup();
+    backend.setInvitations([
+      { ownerUid: 'jan-1', ownerName: 'Jan', permission: 'read', accepted: false },
+      { ownerUid: 'ola-uid', ownerName: 'Ola', permission: 'edit', accepted: false },
+    ]);
+
+    expect(await service.acceptInvitation('jan-1')).toBe(true);
+    expect(await service.declineInvitation('ola-uid')).toBe(true);
+
+    expect(service.invitations()).toEqual([
+      { ownerUid: 'jan-1', ownerName: 'Jan', permission: 'read', accepted: true },
+    ]);
+  });
+
+  it('reports a failed acceptance', async () => {
+    const service = setup();
+    vi.spyOn(backend, 'acceptInvitation').mockRejectedValue(new Error('offline'));
+
+    expect(await service.acceptInvitation('jan-1')).toBe(false);
   });
 });
