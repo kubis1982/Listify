@@ -13,9 +13,12 @@ export type ShoppingListItemProduct = Pick<Product, 'name' | 'categoryName'>;
 export class ShoppingListsService {
   private readonly store = inject(SHOPPING_LISTS_STORE);
   private readonly authService = inject(AuthService);
-  private readonly linkedUsers = inject(LINKED_USERS_BACKEND).links;
+  private readonly linkedUsersBackend = inject(LINKED_USERS_BACKEND);
+  private readonly linkedUsers = this.linkedUsersBackend.links;
 
   readonly lists = this.store.lists;
+  /** New lists include linked people, so creating waits until their links are known. */
+  readonly canCreateLists = this.linkedUsersBackend.loaded;
 
   isOwner(list: ShoppingList): boolean {
     return list.ownerId === this.authService.uid();

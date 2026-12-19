@@ -30,7 +30,12 @@ interface NewListFormValue {
     <div class="page">
       <div class="page-header">
         <h1>{{ t('lists.title') }}</h1>
-        <button type="button" class="btn-outline-pill" (click)="triggerImport()">
+        <button
+          type="button"
+          class="btn-outline-pill"
+          [disabled]="!shoppingListsService.canCreateLists()"
+          (click)="triggerImport()"
+        >
           <svg
             class="icon"
             viewBox="0 0 24 24"
@@ -326,7 +331,11 @@ interface NewListFormValue {
           <button type="button" class="btn-outline-pill" (click)="cancelEdit()">
             {{ t('common.cancel') }}
           </button>
-          <button type="submit" class="btn-accent-pill-lg">
+          <button
+            type="submit"
+            class="btn-accent-pill-lg"
+            [disabled]="!editingId() && !shoppingListsService.canCreateLists()"
+          >
             {{ editingId() ? t('common.save') : t('lists.create') }}
           </button>
         </div>
@@ -494,6 +503,9 @@ export class ShoppingListsOverview {
       return;
     }
 
+    if (!this.shoppingListsService.canCreateLists()) {
+      return;
+    }
     const list = this.shoppingListsService.addList(name);
     this.newListForm().reset({ name: '' });
     this.router.navigate(['/lists', list.id]);
@@ -507,7 +519,7 @@ export class ShoppingListsOverview {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) {
+    if (!file || !this.shoppingListsService.canCreateLists()) {
       return;
     }
 

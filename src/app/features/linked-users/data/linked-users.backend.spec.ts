@@ -90,7 +90,9 @@ describe.skipIf(!emulatorAvailable)('Firestore LinkedUsersBackend (emulator)', (
 
   it('adds and removes a link', async () => {
     const backend = backendAs(searcher);
+    expect(backend.loaded()).toBe(false);
     TestBed.tick();
+    await vi.waitFor(() => expect(backend.loaded()).toBe(true));
 
     await backend.addLink(searcher.uid, { uid: anna.uid, name: 'Anna', permission: 'read' });
     await vi.waitFor(() => expect(backend.links()).toEqual([{ uid: anna.uid, name: 'Anna', permission: 'read' }]));

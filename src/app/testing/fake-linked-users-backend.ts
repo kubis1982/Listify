@@ -7,6 +7,7 @@ import { LinkedUsersBackend } from '../features/linked-users/data/linked-users.b
 
 export interface FakeLinkedUsersBackend extends LinkedUsersBackend {
   setLinks(links: readonly LinkedUser[]): void;
+  setLoaded(loaded: boolean): void;
 }
 
 /** In-memory backend: `directory` maps directory keys to the accounts registered under them. */
@@ -15,8 +16,11 @@ export function createFakeLinkedUsersBackend(
   initialLinks: readonly LinkedUser[] = [],
 ): FakeLinkedUsersBackend {
   const links = signal<readonly LinkedUser[]>(initialLinks);
+  const loaded = signal(true);
   return {
     links: links.asReadonly(),
+    loaded: loaded.asReadonly(),
+    setLoaded: (value) => loaded.set(value),
     setLinks: (next) => links.set(next),
     findAccounts: (key) => Promise.resolve(directory[key] ?? []),
     addLink: (_owner, user) => {

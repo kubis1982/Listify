@@ -29,6 +29,8 @@ const DIRECTORY_LOOKUP_LIMIT = 5;
 export interface LinkedUsersBackend {
   /** The signed-in user's linked people, sorted by name. */
   readonly links: Signal<readonly LinkedUser[]>;
+  /** False until the signed-in user's links have been read (or failed to). */
+  readonly loaded: Signal<boolean>;
   findAccounts(directoryKey: string): Promise<DirectoryAccount[]>;
   addLink(ownerUid: string, user: LinkedUser): Promise<void>;
   /** Drops the link and, in the same batch, the person's membership of `listIds`. */
@@ -48,25 +50,35 @@ export function createFirestoreLinkedUsersBackend(): LinkedUsersBackend {
   const errorReporter = inject(FirestoreErrorReporter);
   const subscribe = inject(FIRESTORE_ON_SNAPSHOT);
   const links = signal<readonly LinkedUser[]>([]);
+  const loaded = signal(false);
   const linksRef = (ownerUid: string) => doc(firestore, 'userLinks', ownerUid);
 
   effect((onCleanup) => {
     const uid = authService.uid();
+    links.set([]);
+    loaded.set(false);
     if (!uid) {
-      links.set([]);
       return;
     }
     onCleanup(
       subscribe(
         linksRef(uid),
-        (snapshot) => links.set(linksFromFirestore(snapshot.data())),
-        (error) => errorReporter.report(error),
+        (snapshot) => {
+          links.set(linksFromFirestore(snapshot.data()));
+          loaded.set(true);
+        },
+        (error) => {
+          // Creating lists shouldn't stay blocked; the alert tells the user why.
+          loaded.set(true);
+          errorReporter.report(error);
+        },
       ),
     );
   });
 
   return {
     links: links.asReadonly(),
+    loaded: loaded.asReadonly(),
     async findAccounts(directoryKey) {
       const snapshot = await getDocs(
         query(collection(firestore, 'userDirectory', directoryKey, 'accounts'), limit(DIRECTORY_LOOKUP_LIMIT)),
