@@ -3,7 +3,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { FirestoreErrorReporter } from '../../../core/storage/firestore-error-reporter';
 import { ListPermission } from '../../shopping-lists/data/shopping-list.model';
 import { SHOPPING_LISTS_STORE } from '../../shopping-lists/data/shopping-lists.store';
-import { directoryKey } from './linked-user.model';
+import { directoryKey, LinkedUser } from './linked-user.model';
 import { LINKED_USERS_BACKEND } from './linked-users.backend';
 
 /** A list holds at most 20 members (firestore.rules), the owner included. */
@@ -18,6 +18,12 @@ export type LinkResult =
   | 'limit-reached'
   | 'failed';
 
+export interface LinkOutcome {
+  readonly status: LinkResult;
+  /** Set when `status` is 'linked'. */
+  readonly person?: LinkedUser;
+}
+
 /** Links people to the signed-in account so they get access to its new lists automatically. */
 @Service()
 export class LinkedUsersService {
@@ -29,7 +35,12 @@ export class LinkedUsersService {
   readonly links = this.backend.links;
 
   /** Finds the account by exact name or e-mail (case-insensitive) and links it. */
-  async link(nameOrEmail: string, permission: ListPermission): Promise<LinkResult> {
+  async link(nameOrEmail: string, permission: ListPermission): Promise<LinkOutcome> {
+    const status = await this.linkAccount(nameOrEmail, permission);
+    return typeof status === 'string' ? { status } : { status: 'linked', person: status };
+  }
+
+  private async linkAccount(nameOrEmail: string, permission: ListPermission): Promise<LinkResult | LinkedUser> {
     const ownerUid = this.authService.uid();
     const key = directoryKey(nameOrEmail);
     if (!ownerUid) {
@@ -56,12 +67,13 @@ export class LinkedUsersService {
       if (this.links().length >= MAX_LINKED_USERS) {
         return 'limit-reached';
       }
-      await this.backend.addLink(ownerUid, {
+      const person: LinkedUser = {
         uid: account.uid,
         name: account.displayName.slice(0, 100) || account.uid,
         permission,
-      });
-      return 'linked';
+      };
+      await this.backend.addLink(ownerUid, person);
+      return person;
     } catch (error) {
       this.errorReporter.report(error);
       return 'failed';

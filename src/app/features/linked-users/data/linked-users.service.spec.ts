@@ -35,7 +35,10 @@ describe('LinkedUsersService', () => {
   it('links a person found by e-mail with the chosen default permission', async () => {
     const service = setup();
 
-    expect(await service.link('  Ania@Example.com ', 'read')).toBe('linked');
+    expect(await service.link('  Ania@Example.com ', 'read')).toEqual({
+      status: 'linked',
+      person: { uid: 'ania-uid', name: 'Ania', permission: 'read' },
+    });
 
     expect(service.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'read' }]);
   });
@@ -43,7 +46,7 @@ describe('LinkedUsersService', () => {
   it('links a person found by display name, ignoring case', async () => {
     const service = setup();
 
-    expect(await service.link('ANIA', 'edit')).toBe('linked');
+    expect((await service.link('ANIA', 'edit')).status).toBe('linked');
 
     expect(service.links()).toEqual([{ uid: 'ania-uid', name: 'Ania', permission: 'edit' }]);
   });
@@ -51,8 +54,8 @@ describe('LinkedUsersService', () => {
   it('reports an unknown name or e-mail and creates no link', async () => {
     const service = setup();
 
-    expect(await service.link('nobody@example.com', 'edit')).toBe('not-found');
-    expect(await service.link('Nobody', 'edit')).toBe('not-found');
+    expect((await service.link('nobody@example.com', 'edit')).status).toBe('not-found');
+    expect((await service.link('Nobody', 'edit')).status).toBe('not-found');
 
     expect(service.links()).toEqual([]);
   });
@@ -61,28 +64,28 @@ describe('LinkedUsersService', () => {
     const service = setup();
     const find = vi.spyOn(backend, 'findAccounts');
 
-    expect(await service.link('   ', 'edit')).toBe('not-found');
+    expect((await service.link('   ', 'edit')).status).toBe('not-found');
     expect(find).not.toHaveBeenCalled();
   });
 
   it('asks for the e-mail when several people share the name', async () => {
     const service = setup();
 
-    expect(await service.link('Jan', 'edit')).toBe('ambiguous');
+    expect((await service.link('Jan', 'edit')).status).toBe('ambiguous');
     expect(service.links()).toEqual([]);
   });
 
   it('refuses to link the signed-in user', async () => {
     const service = setup();
 
-    expect(await service.link('Test User', 'edit')).toBe('self');
+    expect((await service.link('Test User', 'edit')).status).toBe('self');
   });
 
   it('reports a person who is already linked', async () => {
     const service = setup();
     await service.link('ania', 'edit');
 
-    expect(await service.link('ania@example.com', 'read')).toBe('already-linked');
+    expect((await service.link('ania@example.com', 'read')).status).toBe('already-linked');
     expect(service.links()[0].permission).toBe('edit');
   });
 
@@ -92,14 +95,14 @@ describe('LinkedUsersService', () => {
       backend.setLinks([...backend.links(), { uid: `u${i}`, name: `U${i}`, permission: 'edit' }]);
     }
 
-    expect(await service.link('ania', 'edit')).toBe('limit-reached');
+    expect((await service.link('ania', 'edit')).status).toBe('limit-reached');
   });
 
   it('reports a failed lookup', async () => {
     const service = setup();
     vi.spyOn(backend, 'findAccounts').mockRejectedValue(new Error('offline'));
 
-    expect(await service.link('ania', 'edit')).toBe('failed');
+    expect((await service.link('ania', 'edit')).status).toBe('failed');
   });
 
   it('unlinking also removes the person from my lists they got automatically, only those', async () => {
