@@ -15,7 +15,8 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { FIRESTORE } from '../../../core/firebase/firebase.providers';
 import { FIRESTORE_ON_SNAPSHOT } from '../../../core/storage/firestore-collection';
 import { FirestoreErrorReporter } from '../../../core/storage/firestore-error-reporter';
-import { DirectoryAccount, LinkedUser } from './linked-user.model';
+import type { User } from 'firebase/auth';
+import { DirectoryAccount, emailDirectoryKey, LinkedUser, nameDirectoryKey } from './linked-user.model';
 
 /** More than one account is enough to know a name is ambiguous. */
 const DIRECTORY_LOOKUP_LIMIT = 5;
@@ -32,7 +33,11 @@ export interface LinkedUsersBackend {
   addLink(ownerUid: string, user: LinkedUser): Promise<void>;
   /** Drops the link and, in the same batch, the person's membership of `listIds`. */
   removeLink(ownerUid: string, uid: string, listIds: readonly string[]): Promise<void>;
+  /** Makes the account findable by its exact e-mail and display name. */
+  register(user: DirectoryUser): Promise<void>;
 }
+
+export type DirectoryUser = Pick<User, 'uid' | 'email' | 'displayName'>;
 
 export function createFirestoreLinkedUsersBackend(): LinkedUsersBackend {
   const firestore = inject(FIRESTORE);
@@ -78,6 +83,20 @@ export function createFirestoreLinkedUsersBackend(): LinkedUsersBackend {
           readOnlyIds: arrayRemove(uid),
           autoSharedIds: arrayRemove(uid),
         });
+      }
+      return batch.commit();
+    },
+    register({ uid, email, displayName }) {
+      const name = displayName?.slice(0, 100);
+      const keys = [email && emailDirectoryKey(email), displayName && nameDirectoryKey(displayName)];
+      const batch = writeBatch(firestore);
+      for (const key of keys) {
+        // Document ids can't contain '/'; such names just stay unsearchable.
+        if (key && !key.includes('/')) {
+          batch.set(doc(firestore, 'userDirectory', key, 'accounts', uid), {
+            displayName: name || email,
+          });
+        }
       }
       return batch.commit();
     },

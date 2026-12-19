@@ -23,6 +23,7 @@ export function createFakeLinkedUsersBackend(
       links.update((all) => [...all.filter((link) => link.uid !== user.uid), user]);
       return Promise.resolve();
     },
+    register: () => Promise.resolve(),
     removeLink: (_owner, uid) => {
       links.update((all) => all.filter((link) => link.uid !== uid));
       return Promise.resolve();

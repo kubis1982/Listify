@@ -6,12 +6,14 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
   writeBatch,
   type DocumentReference,
 } from 'firebase/firestore';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FIRESTORE } from '../../../core/firebase/firebase.providers';
 import { FirestoreErrorReporter } from '../../../core/storage/firestore-error-reporter';
+import { ListPermission } from './shopping-list.model';
 
 export type JoinResult = 'joined' | 'already-member' | 'invalid-link' | 'failed';
 
@@ -89,11 +91,26 @@ export class ShoppingListSharingService {
     return this.removeFromList(listId, memberId, revokeLink);
   }
 
+  /** Owner only: changes what one member may do on this list, leaving their other lists alone. */
+  async setPermission(listId: string, memberId: string, permission: ListPermission): Promise<boolean> {
+    try {
+      await updateDoc(this.listRef(listId), {
+        readOnlyIds: permission === 'read' ? arrayUnion(memberId) : arrayRemove(memberId),
+      });
+      return true;
+    } catch (error) {
+      this.errorReporter.report(error);
+      return false;
+    }
+  }
+
   private async removeFromList(listId: string, uid: string, revokeLink: boolean): Promise<boolean> {
     const batch = writeBatch(this.firestore);
     batch.update(this.listRef(listId), {
       memberIds: arrayRemove(uid),
       [`memberNames.${uid}`]: deleteField(),
+      readOnlyIds: arrayRemove(uid),
+      autoSharedIds: arrayRemove(uid),
     });
     batch.delete(this.joinRef(listId, uid));
     if (revokeLink) {

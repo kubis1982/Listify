@@ -1,0 +1,34 @@
+import { TestBed } from '@angular/core/testing';
+import type { User } from 'firebase/auth';
+import { AuthService } from '../../../core/auth/auth.service';
+import { createFakeAuthService } from '../../../testing/fake-auth-service';
+import { createFakeLinkedUsersBackend } from '../../../testing/fake-linked-users-backend';
+import { LINKED_USERS_BACKEND } from './linked-users.backend';
+import { provideUserDirectoryRegistration } from './user-directory-registration';
+
+describe('provideUserDirectoryRegistration', () => {
+  it('registers each account that signs in, once per account', () => {
+    const auth = createFakeAuthService(null);
+    const backend = createFakeLinkedUsersBackend();
+    const register = vi.spyOn(backend, 'register');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: LINKED_USERS_BACKEND, useValue: backend },
+        provideUserDirectoryRegistration(),
+      ],
+    });
+    TestBed.inject(AuthService);
+    TestBed.tick();
+    expect(register).not.toHaveBeenCalled();
+
+    const ania = { uid: 'ania-uid', email: 'ania@example.com', displayName: 'Ania' } as User;
+    auth.setUser(ania);
+    TestBed.tick();
+    auth.setUser({ ...ania } as User);
+    TestBed.tick();
+
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register).toHaveBeenCalledWith(ania);
+  });
+});
