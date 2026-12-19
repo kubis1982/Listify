@@ -65,7 +65,9 @@ describe('shopping list Firestore mapping', () => {
   });
 
   it('treats lists stored before permissions existed as fully editable and manually shared', () => {
-    const { readOnlyIds: _r, autoSharedIds: _a, ...legacy } = shoppingListToFirestore(buildShoppingList());
+    const legacy = shoppingListToFirestore(buildShoppingList());
+    delete legacy['readOnlyIds'];
+    delete legacy['autoSharedIds'];
 
     const list = shoppingListFromFirestore(legacy, 'list-1');
 
