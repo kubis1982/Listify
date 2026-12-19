@@ -7,6 +7,7 @@ import {
   createEmulatorUser,
   disposeEmulatorUser,
   isFirestoreEmulatorReachable,
+  verifyEmulatorUserEmail,
   type EmulatorUser,
 } from '../../../testing/firebase-emulator';
 import { directoryKey } from './linked-user.model';
@@ -25,7 +26,7 @@ describe.skipIf(!emulatorAvailable)('Firestore LinkedUsersBackend (emulator)', (
   beforeAll(async () => {
     anna = await createEmulatorUser(`Anna ${crypto.randomUUID().slice(0, 8)}`);
     searcher = await createEmulatorUser('Searcher');
-    await anna.user.getIdToken(true);
+    await verifyEmulatorUserEmail(anna);
   });
 
   afterAll(async () => {

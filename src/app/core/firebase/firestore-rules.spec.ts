@@ -19,6 +19,7 @@ import {
   errorCode,
   isFirestoreEmulatorReachable,
   shoppingListDoc,
+  verifyEmulatorUserEmail,
   type EmulatorUser,
 } from '../../testing/firebase-emulator';
 
@@ -494,8 +495,9 @@ describe.skipIf(!emulatorAvailable)('firestore.rules — linked people', () => {
     owner = await createEmulatorUser('Owner');
     linked = await createEmulatorUser('Linked Person');
     stranger = await createEmulatorUser('Stranger');
-    // The display name reaches the token's `name` claim only after a refresh.
-    await Promise.all([owner, linked, stranger].map((u) => u.user.getIdToken(true)));
+    // Sign-in providers like Google verify the e-mail; `stranger` stays unverified.
+    await Promise.all([owner, linked].map((u) => verifyEmulatorUserEmail(u)));
+    await stranger.user.getIdToken(true);
   });
 
   afterAll(async () => {
@@ -559,10 +561,21 @@ describe.skipIf(!emulatorAvailable)('firestore.rules — linked people', () => {
       );
     });
 
-    it('denies writing an entry for another uid', async () => {
-      const key = `email:${stranger.user.email!.toLowerCase()}`;
+    it('denies registering an unverified e-mail or name, so nobody can claim an address they do not own', async () => {
+      const ownEmailKey = `email:${stranger.user.email!.toLowerCase()}`;
 
-      expect(await errorCode(setDoc(accountRef(stranger, key, owner.uid), { displayName: 'Owner' }))).toBe(
+      expect(await errorCode(setDoc(accountRef(stranger, ownEmailKey), { displayName: 'Stranger' }))).toBe(
+        'permission-denied',
+      );
+      expect(await errorCode(setDoc(accountRef(stranger, 'name:stranger'), { displayName: 'Stranger' }))).toBe(
+        'permission-denied',
+      );
+    });
+
+    it('denies writing an entry for another uid', async () => {
+      const key = `email:${linked.user.email!.toLowerCase()}`;
+
+      expect(await errorCode(setDoc(accountRef(linked, key, owner.uid), { displayName: 'Owner' }))).toBe(
         'permission-denied',
       );
     });

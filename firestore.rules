@@ -56,8 +56,8 @@ rules_version = '2';
 //
 // Collection: userDirectory/{key}/accounts/{uid}   { displayName }
 //   key is 'email:<lowercased e-mail>' or 'name:<lowercased name>' taken from
-//   the writer's own auth token, so nobody can register under someone else's
-//   e-mail or name. Readable by exact key only (the key must be known).
+//   the writer's own auth token, which must carry a verified e-mail, so
+//   nobody can register under someone else's e-mail. Readable by exact key only (the key must be known).
 //
 // users/{userId}/shoppingLists is the pre-sharing location; it is no longer
 // used and is explicitly denied.
@@ -233,8 +233,14 @@ service cloud.firestore {
                 'name:' + request.auth.token.get('name', '').lower()];
       }
 
+      // Only verified accounts: otherwise anyone could sign up with someone
+      // else's address (or pose under their name) and be linked instead.
+      function isVerified() {
+        return request.auth.token.get('email_verified', false) == true;
+      }
+
       allow get, list: if isAuthenticated();
-      allow create, update: if isOwner(uid) &&
+      allow create, update: if isOwner(uid) && isVerified() &&
         key in ownKeys() && key != 'email:' && key != 'name:' &&
         hasOnlyAllowedFields(request.resource.data, ['displayName']) &&
         validStringLength(request.resource.data.displayName, 1, 100);
