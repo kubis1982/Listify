@@ -8,11 +8,12 @@ import {
   untracked,
 } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
+import { FirestoreErrorReporter } from '../../../core/storage/firestore-error-reporter';
 
 /**
  * Keeps the signed-in account in the user directory, so other people can
  * link it by name or e-mail. Runs once per account per app start; a failure
- * only means the account isn't findable yet, so it is logged, not alerted.
+ * is reported, since otherwise nobody could link this account.
  * The backend is imported lazily to keep Firestore queries out of the
  * initial bundle.
  */
@@ -29,7 +30,7 @@ export function provideUserDirectoryRegistration(): EnvironmentProviders {
       if (user) {
         import('./linked-users.backend')
           .then(({ LINKED_USERS_BACKEND }) => injector.get(LINKED_USERS_BACKEND).register(user))
-          .catch((error) => console.error('[UserDirectory]', error));
+          .catch((error) => injector.get(FirestoreErrorReporter).report(error));
       }
     });
   });

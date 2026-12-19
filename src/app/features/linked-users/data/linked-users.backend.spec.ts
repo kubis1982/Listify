@@ -1,5 +1,6 @@
 import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { User } from 'firebase/auth';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FIRESTORE } from '../../../core/firebase/firebase.providers';
 import { createFakeAuthService } from '../../../testing/fake-auth-service';
@@ -64,6 +65,27 @@ describe.skipIf(!emulatorAvailable)('Firestore LinkedUsersBackend (emulator)', (
 
     expect(await search.findAccounts(directoryKey(anna.user.email!.toUpperCase())!)).toEqual(expected);
     expect(await search.findAccounts(directoryKey(anna.user.displayName!)!)).toEqual(expected);
+  });
+
+  it('registers under the names in the ID token even when the profile name is newer', async () => {
+    const claims = (await anna.user.getIdTokenResult()).claims;
+    const stale = {
+      uid: anna.uid,
+      email: anna.user.email,
+      displayName: 'Renamed Locally',
+      getIdTokenResult: () => anna.user.getIdTokenResult(),
+    } as unknown as User;
+
+    await backendAs(anna).register(stale);
+
+    const found = await backendAs(searcher).findAccounts(directoryKey(String(claims['name']))!);
+    expect(found.map((account) => account.uid)).toEqual([anna.uid]);
+  });
+
+  it('writes nothing for an account without a verified e-mail', async () => {
+    await expect(backendAs(searcher).register(searcher.user)).resolves.toBeUndefined();
+
+    expect(await backendAs(anna).findAccounts(directoryKey(searcher.user.email!)!)).toEqual([]);
   });
 
   it('adds and removes a link', async () => {

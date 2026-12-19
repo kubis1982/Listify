@@ -33,11 +33,14 @@ export interface LinkedUsersBackend {
   addLink(ownerUid: string, user: LinkedUser): Promise<void>;
   /** Drops the link and, in the same batch, the person's membership of `listIds`. */
   removeLink(ownerUid: string, uid: string, listIds: readonly string[]): Promise<void>;
-  /** Makes the account findable by its exact e-mail and display name. */
+  /**
+   * Makes the account findable by the verified e-mail and name in its ID
+   * token. Each key is written separately; rejects if any write failed.
+   */
   register(user: DirectoryUser): Promise<void>;
 }
 
-export type DirectoryUser = Pick<User, 'uid' | 'email' | 'displayName'>;
+export type DirectoryUser = Pick<User, 'uid' | 'getIdTokenResult'>;
 
 export function createFirestoreLinkedUsersBackend(): LinkedUsersBackend {
   const firestore = inject(FIRESTORE);
@@ -86,19 +89,27 @@ export function createFirestoreLinkedUsersBackend(): LinkedUsersBackend {
       }
       return batch.commit();
     },
-    register({ uid, email, displayName }) {
-      const name = displayName?.slice(0, 100);
-      const keys = [email && emailDirectoryKey(email), displayName && nameDirectoryKey(displayName)];
-      const batch = writeBatch(firestore);
-      for (const key of keys) {
-        // Document ids can't contain '/'; such names just stay unsearchable.
-        if (key && !key.includes('/')) {
-          batch.set(doc(firestore, 'userDirectory', key, 'accounts', uid), {
-            displayName: name || email,
-          });
-        }
+    async register(user) {
+      // Keys come from the token claims the rules compare against, not from
+      // the (possibly newer) profile, so they always match.
+      const { claims } = await user.getIdTokenResult();
+      const email = typeof claims['email'] === 'string' ? claims['email'] : '';
+      const name = typeof claims['name'] === 'string' ? claims['name'] : '';
+      if (claims['email_verified'] !== true || !email) {
+        return;
       }
-      return batch.commit();
+      const displayName = (name || email).slice(0, 100);
+      const keys = [emailDirectoryKey(email), name && nameDirectoryKey(name)].filter(
+        // Document ids can't contain '/'; such names just stay unsearchable.
+        (key): key is string => !!key && !key.includes('/'),
+      );
+      const results = await Promise.allSettled(
+        keys.map((key) => setDoc(doc(firestore, 'userDirectory', key, 'accounts', user.uid), { displayName })),
+      );
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) {
+        throw failure.reason;
+      }
     },
   };
 }

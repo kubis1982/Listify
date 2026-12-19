@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { User } from 'firebase/auth';
 import { AuthService } from '../../../core/auth/auth.service';
+import { FirestoreErrorReporter } from '../../../core/storage/firestore-error-reporter';
 import { createFakeAuthService } from '../../../testing/fake-auth-service';
 import { createFakeLinkedUsersBackend } from '../../../testing/fake-linked-users-backend';
 import { LINKED_USERS_BACKEND } from './linked-users.backend';
@@ -31,5 +32,24 @@ describe('provideUserDirectoryRegistration', () => {
     await vi.waitFor(() => expect(register).toHaveBeenCalled());
     expect(register).toHaveBeenCalledTimes(1);
     expect(register).toHaveBeenCalledWith(ania);
+  });
+
+  it('tells the user when the registration fails', async () => {
+    const auth = createFakeAuthService(null);
+    const backend = createFakeLinkedUsersBackend();
+    vi.spyOn(backend, 'register').mockRejectedValue(new Error('denied'));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: LINKED_USERS_BACKEND, useValue: backend },
+        provideUserDirectoryRegistration(),
+      ],
+    });
+    const report = vi.spyOn(TestBed.inject(FirestoreErrorReporter), 'report').mockImplementation(() => undefined);
+
+    auth.setUser({ uid: 'ania-uid' } as User);
+    TestBed.tick();
+
+    await vi.waitFor(() => expect(report).toHaveBeenCalled());
   });
 });
