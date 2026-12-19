@@ -36,7 +36,6 @@ interface MemberView {
               <select
                 class="field-input members__permission"
                 [attr.aria-label]="t('share.permissionFor', { name: member.name })"
-                [value]="member.permission"
                 (change)="onPermissionChange(member.uid, $event)"
               >
                 <option value="edit" [selected]="member.permission === 'edit'">{{ t('share.permissionEdit') }}</option>
