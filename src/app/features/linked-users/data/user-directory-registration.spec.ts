@@ -7,7 +7,7 @@ import { LINKED_USERS_BACKEND } from './linked-users.backend';
 import { provideUserDirectoryRegistration } from './user-directory-registration';
 
 describe('provideUserDirectoryRegistration', () => {
-  it('registers each account that signs in, once per account', () => {
+  it('registers each account that signs in, once per account', async () => {
     const auth = createFakeAuthService(null);
     const backend = createFakeLinkedUsersBackend();
     const register = vi.spyOn(backend, 'register');
@@ -28,6 +28,7 @@ describe('provideUserDirectoryRegistration', () => {
     auth.setUser({ ...ania } as User);
     TestBed.tick();
 
+    await vi.waitFor(() => expect(register).toHaveBeenCalled());
     expect(register).toHaveBeenCalledTimes(1);
     expect(register).toHaveBeenCalledWith(ania);
   });
