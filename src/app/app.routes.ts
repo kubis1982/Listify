@@ -18,6 +18,7 @@ export const routes: Routes = [
     path: 'units',
     loadChildren: () => import('./features/units/units.routes').then((m) => m.UNITS_ROUTES),
   },
+  { path: 'about', loadComponent: () => import('./features/about/about').then((m) => m.About) },
   {
     path: 'categories',
     loadChildren: () =>

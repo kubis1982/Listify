@@ -33,6 +33,18 @@ export const pl: Record<TranslationKey, string> = {
   'nav.units': 'Jednostki',
   'nav.categories': 'Kategorie',
 
+  'nav.about': 'O aplikacji',
+  'about.title': 'O aplikacji',
+  'about.appHeading': 'Aplikacja',
+  'about.version': 'Wersja {version}',
+  'about.description': 'Listify to prosta aplikacja do planowania list zakupów, udostępniania ich innym i synchronizowania.',
+  'about.authorHeading': 'Autor',
+  'about.authorName': 'Autor: kubis1982.',
+  'about.contactIntro': 'Pytania lub uwagi? Kontakt:',
+  'about.contactLink': 'zgłoszenie na GitHubie',
+  'about.authorProfile': 'profil autora',
+  'about.back': 'Wróć do list zakupów',
+
   'lists.title': 'Listy zakupów',
   'lists.import': 'Importuj',
   'lists.empty': 'Nie masz jeszcze żadnej listy — dodaj pierwszą przyciskiem +.',
