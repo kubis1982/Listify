@@ -22,6 +22,11 @@ The owner of a list can share it with other accounts through an invite link, ava
 - The owner sees the list's members and can remove them, optionally invalidating the link at the same time. Generating a new link makes the old one stop working; existing members keep their access.
 - In the overview, shared lists are marked "Shared by …" (for members) or "Shared · N other members" (for the owner).
 - File export and import are unchanged (the export button is now labelled "Export").
+- In the Share dialog the owner sets each member's access for that list only: "Can edit" or "View only". View-only members see the list (marked "View only" in the overview) but cannot add, edit, remove, or check off items, or complete or restore the list.
+
+### Linked people
+
+On the "Linked people" screen you link another Listify account once, by its exact name or e-mail, and choose its default access (edit or view only). Every list you create or import afterwards is shared with all linked people automatically, with that access; lists created earlier are not affected. A name or e-mail with no matching account shows "not found" and creates no link; if several accounts share a name, use the e-mail. Removing a link takes the person off the lists that were shared with them automatically and stops sharing new ones. Accounts become findable after they sign in to Listify once.
 
 ## Products
 
