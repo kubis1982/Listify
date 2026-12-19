@@ -8,6 +8,8 @@ import { LINKED_USERS_BACKEND } from './linked-users.backend';
 import { provideUserDirectoryRegistration } from './user-directory-registration';
 
 describe('provideUserDirectoryRegistration', () => {
+  beforeEach(() => localStorage.clear());
+
   it('registers each account that signs in, once per account', async () => {
     const auth = createFakeAuthService(null);
     const backend = createFakeLinkedUsersBackend();
@@ -51,5 +53,37 @@ describe('provideUserDirectoryRegistration', () => {
     TestBed.tick();
 
     await vi.waitFor(() => expect(report).toHaveBeenCalled());
+  });
+
+  it('skips the write when this account was already registered with the same e-mail and name', async () => {
+    const ania = { uid: 'ania-uid', email: 'ania@example.com', displayName: 'Ania' } as User;
+    const auth = createFakeAuthService(null);
+    const backend = createFakeLinkedUsersBackend();
+    const register = vi.spyOn(backend, 'register');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: LINKED_USERS_BACKEND, useValue: backend },
+        provideUserDirectoryRegistration(),
+      ],
+    });
+    TestBed.inject(AuthService);
+
+    auth.setUser(ania);
+    TestBed.tick();
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(localStorage.length).toBe(1));
+
+    auth.setUser(null);
+    TestBed.tick();
+    auth.setUser({ ...ania } as User);
+    TestBed.tick();
+    auth.setUser(null);
+    TestBed.tick();
+    auth.setUser({ ...ania, displayName: 'Ania K.' } as User);
+    TestBed.tick();
+
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(2));
+    expect(register).toHaveBeenLastCalledWith(expect.objectContaining({ displayName: 'Ania K.' }));
   });
 });
