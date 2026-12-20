@@ -69,6 +69,27 @@ describe('AuthService', () => {
   });
 });
 
+describe('AuthService sign-in errors', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function serviceWithFakeAuth(): AuthService {
+    const { fakeAuth } = createFakeFirebaseAuth();
+    TestBed.configureTestingModule({ providers: [{ provide: FIREBASE_AUTH, useValue: fakeAuth }] });
+    return TestBed.inject(AuthService);
+  }
+
+  it('logs a sign-in failure that is not a user cancellation', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    // The fake auth has no popup support, so signInWithPopup rejects.
+    await serviceWithFakeAuth().signInWithGoogle();
+
+    expect(error).toHaveBeenCalledWith('[Auth] Sign-in failed', expect.anything());
+  });
+});
+
 describe('toDisplayName', () => {
   it('prefers the Google display name', () => {
     expect(toDisplayName({ displayName: 'Ania', email: 'ania@example.com' })).toBe('Ania');

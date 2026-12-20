@@ -9,6 +9,13 @@ export function toDisplayName(user: Pick<User, 'displayName' | 'email'> | null |
   return (user?.displayName || user?.email || FALLBACK_DISPLAY_NAME).slice(0, 100);
 }
 
+const USER_CANCELLED_CODES = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
+
+function isUserCancelledSignIn(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && USER_CANCELLED_CODES.includes(code);
+}
+
 @Service()
 export class AuthService {
   private readonly auth = inject(FIREBASE_AUTH);
@@ -25,9 +32,13 @@ export class AuthService {
   async signInWithGoogle(): Promise<void> {
     try {
       await signInWithPopup(this.auth, new GoogleAuthProvider());
-    } catch {
-      // User closed the popup, or it was blocked — the sign-in screen just
-      // stays visible for another attempt; nothing to surface as an error.
+    } catch (error) {
+      // User closed the popup — the sign-in screen just stays visible for
+      // another attempt. Anything else (e.g. `auth/unauthorized-domain`,
+      // `auth/popup-blocked`) is logged so a broken login is diagnosable.
+      if (!isUserCancelledSignIn(error)) {
+        console.error('[Auth] Sign-in failed', error);
+      }
     }
   }
 

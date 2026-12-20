@@ -152,29 +152,44 @@ export function createFirestoreLinkedUsersBackend(): LinkedUsersBackend {
       }
       return batch.commit();
     },
-    async register(user) {
-      // Keys come from the token claims the rules compare against, not from
-      // the (possibly newer) profile, so they always match.
-      const { claims } = await user.getIdTokenResult();
-      const email = typeof claims['email'] === 'string' ? claims['email'] : '';
-      const name = typeof claims['name'] === 'string' ? claims['name'] : '';
-      if (claims['email_verified'] !== true || !email) {
-        return;
-      }
-      const displayName = (name || email).slice(0, 100);
-      const keys = [emailDirectoryKey(email), name && nameDirectoryKey(name)].filter(
-        // Document ids can't contain '/'; such names just stay unsearchable.
-        (key): key is string => !!key && !key.includes('/'),
-      );
-      const results = await Promise.allSettled(
-        keys.map((key) => setDoc(doc(firestore, 'userDirectory', key, 'accounts', user.uid), { displayName })),
-      );
-      const failure = results.find((result) => result.status === 'rejected');
-      if (failure) {
-        throw failure.reason;
-      }
-    },
+    register: (user) =>
+      registerDirectoryAccount(user, (key, displayName) =>
+        setDoc(doc(firestore, 'userDirectory', key, 'accounts', user.uid), { displayName }),
+      ),
   };
+}
+
+/**
+ * Writes the account under its verified e-mail and, best effort, its name.
+ * The e-mail key is what linking needs; the name key can be refused by the
+ * rules (they lowercase the token's name server-side, which may differ from
+ * `toLowerCase()` for non-ASCII names), and that must not fail registration.
+ */
+export async function registerDirectoryAccount(
+  user: DirectoryUser,
+  write: (key: string, displayName: string) => Promise<unknown>,
+): Promise<void> {
+  // Keys come from the token claims the rules compare against, not from
+  // the (possibly newer) profile, so they always match.
+  const { claims } = await user.getIdTokenResult();
+  const email = typeof claims['email'] === 'string' ? claims['email'] : '';
+  const name = typeof claims['name'] === 'string' ? claims['name'] : '';
+  if (claims['email_verified'] !== true || !email) {
+    return;
+  }
+  const displayName = (name || email).slice(0, 100);
+  const nameKey = name ? nameDirectoryKey(name) : '';
+  const [emailWrite, nameWrite] = await Promise.allSettled([
+    write(emailDirectoryKey(email), displayName),
+    // Document ids can't contain '/'; such names just stay unsearchable.
+    nameKey && !nameKey.includes('/') ? write(nameKey, displayName) : Promise.resolve(),
+  ]);
+  if (emailWrite.status === 'rejected') {
+    throw emailWrite.reason;
+  }
+  if (nameWrite.status === 'rejected') {
+    console.warn('[Directory] Could not register the account under its name', nameWrite.reason);
+  }
 }
 
 type StoredLink = { name?: unknown; permission?: unknown } | undefined;
